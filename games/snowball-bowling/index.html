@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snowball Bowling</title>
+<link rel="stylesheet" href="../shared.css">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    height: 100vh;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 12px;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  header { width: min(100%, 480px); display: flex; justify-content: space-between; align-items: baseline; }
+  h1 { margin: 0; font-size: 24px; }
+  .scores {
+    width: min(100%, 480px);
+    display: flex;
+    justify-content: space-between;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+  }
+  .scores b { color: var(--text); }
+  .board { position: relative; height: min(100cqh, 125cqw); aspect-ratio: 4 / 5; }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: #eaf4ff;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    touch-action: none;
+  }
+  .overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background: rgba(242, 248, 255, 0.88);
+    border-radius: 8px;
+    text-align: center;
+    padding: 16px;
+  }
+  .overlay[hidden] { display: none; }
+  .overlay h2 { margin: 0; font-size: 28px; }
+  .overlay p { margin: 0; color: var(--muted); }
+  button {
+    font: inherit;
+    color: var(--text);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 10px 18px;
+    min-height: 44px;
+    cursor: pointer;
+  }
+  #start, #action { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  #start:hover, #action:hover { background: var(--accent-hover); }
+  #action { width: min(100%, 480px); font-size: 18px; }
+  .help { color: var(--muted); font-size: 13px; margin: 0; text-align: center; }
+
+  /* Fit to screen: the lane is the largest 4:5 box that fits its area. */
+  .panel { display: contents; }
+  .board-area {
+    order: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    container-type: size;
+    width: min(100%, 480px);
+    flex: 1 1 0;
+    min-height: 200px;
+  }
+  #action, .help { order: 2; }
+  @media (min-aspect-ratio: 5/4) {
+    body { flex-direction: row; align-items: stretch; justify-content: center; gap: 32px; }
+    .panel {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 12px;
+      width: min(380px, 40vw);
+      flex: none;
+      overflow-y: auto;
+    }
+    .panel > * { width: 100%; max-width: none; }
+    .board-area { order: 0; flex: 0 1 calc(100dvh * 0.8); width: auto; height: auto; min-width: 0; min-height: 0; }
+  }
+  @media (max-height: 500px) { body { padding: 8px; gap: 8px; } .panel { gap: 8px; } }
+  @media (max-height: 700px) { .help { display: none; } }
+</style>
+</head>
+<body>
+<div class="panel">
+<nav class="game-nav">
+  <a class="back-link" href="../../index.html">← All games</a>
+</nav>
+<header>
+  <h1>Snowball Bowling</h1>
+</header>
+<div class="scores">
+  <span>Score <b id="score">0</b></span>
+  <span>Rolls left <b id="rolls">10</b></span>
+  <span>Best <b id="best">0</b></span>
+</div>
+<button id="action" type="button">Tap to aim</button>
+<p class="help">Tap (or Space) to lock the aim, tap again to set the power. Farther snowmen are worth more. Knock down the golden one for a x2 or x3 bonus.</p>
+</div>
+<div class="board-area">
+<div class="board">
+  <canvas id="game" width="400" height="500" aria-label="Snowball bowling lane"></canvas>
+  <div class="overlay" id="overlay">
+    <h2 id="overlay-title">Snowball Bowling</h2>
+    <p id="overlay-text">10 snowballs. Knock down the snowmen.</p>
+    <button id="start" type="button">Play</button>
+  </div>
+</div>
+</div>
+
+<script src="logic.js"></script>
+<script>
+(() => {
+  const L = window.SnowballLogic;
+  const W = 400, H = 500;
+  const AIM_PERIOD = 1400, POWER_PERIOD = 1000, ROLL_MS = 700, FALL_MS = 400;
+  const laneX = x => 40 + x * (W - 80);
+  const laneY = y => H - 60 - y * (H - 130);
+
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const scoreEl = document.getElementById('score');
+  const rollsEl = document.getElementById('rolls');
+  const bestEl = document.getElementById('best');
+  const overlay = document.getElementById('overlay');
+  const overlayTitle = document.getElementById('overlay-title');
+  const overlayText = document.getElementById('overlay-text');
+  const startBtn = document.getElementById('start');
+  const actionBtn = document.getElementById('action');
+
+  // phase: ready | aim | power | rolling | over
+  let game, phase = 'ready', phaseT = 0, aim = 0.5, power = 0, flight = null, banner = null;
+  game = L.createGame(1); // preview rack behind the start overlay
+  game.bonus = null;
+  let best = loadBest();
+  bestEl.textContent = best;
+
+  function loadBest() {
+    try { return L.parseBest(localStorage.getItem(L.BEST_KEY)); } catch { return 0; }
+  }
+  function saveBest(v) {
+    try { localStorage.setItem(L.BEST_KEY, String(v)); } catch {}
+  }
+
+  function updateHud() {
+    scoreEl.textContent = game ? game.score : 0;
+    rollsEl.textContent = game ? game.rollsLeft : L.ROLLS;
+    actionBtn.textContent = { aim: 'Tap to lock aim', power: 'Tap to throw', rolling: 'Rolling...' }[phase] || 'Tap to aim';
+  }
+
+  function begin() {
+    game = L.createGame();
+    banner = null;
+    overlay.hidden = true;
+    setPhase('aim');
+  }
+
+  function setPhase(p) {
+    phase = p;
+    phaseT = performance.now();
+    updateHud();
+  }
+
+  function tap() {
+    if (phase === 'ready' || phase === 'over') return begin();
+    if (phase === 'aim') {
+      aim = L.sweep(performance.now() - phaseT, AIM_PERIOD);
+      setPhase('power');
+    } else if (phase === 'power') {
+      power = L.sweep(performance.now() - phaseT, POWER_PERIOD);
+      const hadBonus = game.bonus;
+      // Roll resolves instantly; keep the pre-roll rack to animate the fall.
+      const preMen = game.snowmen.map(m => ({ ...m }));
+      const result = L.roll(game, aim, power);
+      flight = { result, start: performance.now(), aim, hadBonus, preMen };
+      setPhase('rolling');
+    }
+  }
+
+  function finishRoll() {
+    const r = flight.result;
+    banner = r.points
+      ? { text: `+${r.points}${r.bonusHit ? ` (golden x${r.multiplier}!)` : ''}`, until: performance.now() + 1200 }
+      : { text: 'Miss', until: performance.now() + 900 };
+    flight = null;
+    if (game.over) {
+      const u = L.updateBest(best, game.score);
+      best = u.best;
+      bestEl.textContent = best;
+      if (u.isNew) saveBest(best);
+      setPhase('over');
+      overlayTitle.textContent = 'Game over';
+      overlayText.textContent = `Score: ${game.score}${u.isNew ? ' - new best!' : ''}`;
+      startBtn.textContent = 'Play again';
+      overlay.hidden = false;
+      startBtn.focus();
+    } else {
+      setPhase('aim');
+    }
+  }
+
+  function snowman(x, y, s, color, fallen) {
+    if (fallen) {
+      ctx.fillStyle = 'rgba(190, 215, 240, 0.9)';
+      ctx.beginPath();
+      ctx.ellipse(x, y + s * 0.2, s * 1.0, s * 0.35, 0, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+    ctx.fillStyle = color;
+    ctx.strokeStyle = '#7aa0c8';
+    ctx.lineWidth = 1.5;
+    [[0, 0.1, 0.9], [0, -0.75, 0.65], [0, -1.35, 0.45]].forEach(([dx, dy, r]) => {
+      ctx.beginPath();
+      ctx.arc(x + dx * s, y + dy * s, r * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    });
+    ctx.fillStyle = '#1f2937';
+    ctx.fillRect(x - s * 0.4, y - s * 1.95, s * 0.8, s * 0.3);
+    ctx.fillRect(x - s * 0.25, y - s * 2.3, s * 0.5, s * 0.4);
+    ctx.fillStyle = '#f97316';
+    ctx.beginPath();
+    ctx.moveTo(x, y - s * 1.35);
+    ctx.lineTo(x + s * 0.45, y - s * 1.28);
+    ctx.lineTo(x, y - s * 1.2);
+    ctx.fill();
+  }
+
+  function draw(now) {
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#cfe6fb';
+    ctx.fillRect(0, 0, W, H);
+    // icy lane with a perspective-free taper look
+    ctx.fillStyle = '#f8fcff';
+    ctx.fillRect(30, 20, W - 60, H - 40);
+    ctx.strokeStyle = '#a9c8e8';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(30, 20, W - 60, H - 40);
+    ctx.fillStyle = '#a9c8e8';
+    ctx.fillRect(30, laneY(0) + 12, W - 60, 3);
+    if (!game) return;
+
+    const elapsed = flight ? Math.min(1, (now - flight.start) / ROLL_MS) : 0;
+    const fallen = flight ? new Set(flight.result.fallen) : null;
+    const knockT = flight ? Math.max(0, (now - flight.start - ROLL_MS) / FALL_MS) : 1;
+    const bonusId = flight ? flight.hadBonus && flight.hadBonus.id : game.bonus && game.bonus.id;
+    const men = (flight ? flight.preMen : game.snowmen).slice().sort((a, b) => b.y - a.y);
+    for (const m of men) {
+      const down = flight ? (!m.standing || (fallen.has(m.id) && knockT > 0)) : !m.standing;
+      const color = m.id === bonusId ? '#fbbf24' : '#ffffff';
+      snowman(laneX(m.x), laneY(m.y), 11, color, down);
+    }
+    if (bonusId != null && !flight && game.bonus) {
+      ctx.fillStyle = '#b45309';
+      ctx.font = 'bold 14px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`x${game.bonus.mult}`, W - 32, 40);
+    }
+
+    // aim marker, power meter, ball
+    if (phase === 'aim' || phase === 'power') {
+      const a = phase === 'aim' ? L.sweep(now - phaseT, AIM_PERIOD) : aim;
+      ctx.fillStyle = '#0369a1';
+      ctx.beginPath();
+      ctx.moveTo(laneX(a), laneY(0) - 4);
+      ctx.lineTo(laneX(a) - 10, laneY(0) + 14);
+      ctx.lineTo(laneX(a) + 10, laneY(0) + 14);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(3, 105, 161, 0.35)';
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.moveTo(laneX(a), laneY(0));
+      ctx.lineTo(laneX(a), laneY(1));
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#7aa0c8';
+      ctx.beginPath();
+      ctx.arc(laneX(a), laneY(0) + 26, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    if (phase === 'power') {
+      const p = L.sweep(now - phaseT, POWER_PERIOD);
+      ctx.fillStyle = '#d6e4f5';
+      ctx.fillRect(8, laneY(1), 14, laneY(0) - laneY(1));
+      ctx.fillStyle = p > 0.85 ? '#ef4444' : '#0369a1';
+      ctx.fillRect(8, laneY(p), 14, laneY(0) - laneY(p));
+    }
+    if (flight) {
+      const y = flight.result.stopY * Math.min(1, elapsed);
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#7aa0c8';
+      ctx.lineWidth = 2;
+      const r = 12 - 4 * y;
+      ctx.beginPath();
+      ctx.arc(laneX(flight.aim), laneY(y) + 6, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    if (banner && now < banner.until) {
+      ctx.fillStyle = '#0f2340';
+      ctx.font = 'bold 28px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(banner.text, W / 2, H / 2);
+    }
+  }
+
+  function frame(now) {
+    if (flight && now - flight.start >= ROLL_MS + FALL_MS) finishRoll();
+    draw(now);
+    requestAnimationFrame(frame);
+  }
+
+  startBtn.addEventListener('click', () => tap());
+  actionBtn.addEventListener('click', () => { tap(); actionBtn.blur(); });
+  canvas.addEventListener('pointerdown', e => { e.preventDefault(); tap(); });
+  document.addEventListener('keydown', e => {
+    if (e.code === 'Space' || e.code === 'Enter') {
+      e.preventDefault();
+      tap();
+    }
+  });
+
+  draw(performance.now());
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
