@@ -100,7 +100,7 @@
     display: block;
     width: 100%;
     height: 100%;
-    background: #dbeeff;
+    background: #0c1a38;
     border: 1px solid var(--line);
     border-radius: 10px;
     touch-action: none;
@@ -190,14 +190,14 @@
   <span>Best <b id="best">0</b></span>
 </div>
 <button id="action" type="button">Play</button>
-<p class="help">Classic 1-tap bowling! Watch the glowing arrow sweep across the lane, then tap (or press Space) to bowl. Watch out for mischievous snowmen, hopping critters, and the peeking reindeer!</p>
+<p class="help">Classic 1999-style 1-tap bowling! Time the glowing arrow sweeping in front of Santa and tap (or Space) to bowl down the cheeky elves. Watch for the Santa-hat frog, bunny, and peeking reindeer!</p>
 </div>
 <div class="board-area">
 <div class="board">
-  <canvas id="game" width="400" height="500" aria-label="Snowball bowling lane"></canvas>
+  <canvas id="game" width="400" height="500" aria-label="North Pole bowling lane"></canvas>
   <div class="overlay" id="overlay">
     <h2 id="overlay-title">Snowball Bowling</h2>
-    <p id="overlay-text">Classic 10-frame holiday bowling! Time the glowing arrow and tap once to bowl.</p>
+    <p id="overlay-text">The elves are on strike! Time the glowing arrow and tap once to bowl 10 classic frames as Santa.</p>
     <button id="start" type="button">Play</button>
   </div>
 </div>
@@ -210,14 +210,14 @@
   const W = 400, H = 500;
   const AIM_PERIOD = 1150;
   const ROLL_MS = 860;
-  const SETTLE_MS = 640;
+  const SETTLE_MS = 680;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  // Classic 1-point perspective projection: wide foul line tapering into the pin deck.
-  const laneWidthAt = y => 348 - y * 136;
-  const laneY = y => H - 72 - y * 340;
+  // Classic 1999 behind-Santa 1-point perspective projection.
+  const laneWidthAt = y => 352 - y * 158;
+  const laneY = y => H - 88 - y * 308;
   const laneX = (x, y) => W / 2 + (x - 0.5) * laneWidthAt(y);
-  const depthScale = y => 1 - y * 0.34;
+  const depthScale = y => 1 - y * 0.36;
 
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
@@ -280,11 +280,11 @@
     osc.start(t0);
     osc.stop(t0 + dur + 0.02);
   }
-  const sfxThrow = () => playTone(260, 140, 0.16, 'triangle', 0.06);
+  const sfxThrow = () => playTone(240, 120, 0.18, 'triangle', 0.07);
   const sfxPinHit = count => {
-    const base = 320 + Math.min(count, 10) * 28;
+    const base = 340 + Math.min(count, 10) * 30;
     playTone(base, base * 0.65, 0.09, 'triangle', 0.07);
-    playTone(base * 1.4, base * 0.9, 0.07, 'sine', 0.04, 0.02);
+    playTone(base * 1.5, base * 1.0, 0.07, 'sine', 0.04, 0.02);
   };
   const sfxFanfare = big => {
     const notes = big ? [523, 659, 784, 1047] : [523, 659, 784];
@@ -295,7 +295,7 @@
     playTone(230, 110, 0.32, 'triangle', 0.06, 0.18);
   };
   const sfxBoing = () => {
-    playTone(240, 740, 0.14, 'sine', 0.07);
+    playTone(240, 760, 0.14, 'sine', 0.07);
     playTone(720, 420, 0.12, 'triangle', 0.05, 0.12);
   };
   const sfxReindeer = () => {
@@ -303,11 +303,17 @@
     playTone(290, 160, 0.16, 'sawtooth', 0.05, 0.10);
   };
 
-  // Ambient snow flurries & snow burst particles.
-  const flakes = Array.from({ length: 28 }, (_, i) => ({
+  // Night sky stars, ambient snow flurries & impact snow particles.
+  const stars = Array.from({ length: 24 }, (_, i) => ({
+    x: (i * 71 + 19) % W,
+    y: 8 + ((i * 37) % 105),
+    r: 0.8 + (i % 3) * 0.5,
+    ph: i * 0.9,
+  }));
+  const flakes = Array.from({ length: 26 }, (_, i) => ({
     x: (i * 53) % W,
     y: (i * 89) % H,
-    r: 1.2 + (i % 3) * 0.8,
+    r: 1.1 + (i % 3) * 0.7,
     sp: 14 + (i % 5) * 6,
     drift: (i % 2 ? 1 : -1) * (5 + (i % 4) * 3),
   }));
@@ -322,17 +328,16 @@
         vx: Math.cos(ang) * spd,
         vy: Math.sin(ang) * spd - 22,
         r: 2 + (i % 3),
-        color: gold && i % 2 === 0 ? '#f59e0b' : '#ffffff',
+        color: gold && i % 2 === 0 ? '#facc15' : '#ffffff',
         life: 0,
         maxLife: 0.45 + (i % 4) * 0.1,
       });
     }
   }
 
-  const PROTEST_SIGNS = ['ON STRIKE!', 'SNOW WAY!', 'MISS ME!', 'NO SNOW!', 'BRRR!'];
-  const GUTTER_QUIPS = ['GUTTER BALL!', 'SNOW, SNOW, BABY!', 'Nice snowbank!', 'Is that all you got?!'];
-  const IMPATIENT_QUIPS = ['ROLL IT ALREADY!', 'ANY DAY NOW!', "WE'RE MELTING!"];
-  const SCARF_COLORS = ['#dc2626', '#0284c7', '#d97706', '#16a34a'];
+  const PROTEST_SIGNS = ['ON STRIKE!', 'MORE COCOA!', 'MISS ME!', 'SNOW DAY!', 'NICE TRY!'];
+  const GUTTER_QUIPS = ['GUTTER BALL!', 'ELF, ELF, BABY!', 'HO-HO-NO!', 'Nice try, Santa!'];
+  const IMPATIENT_QUIPS = ['THROW IT, SANTA!', 'ANY DAY NOW!', "WE'RE FREEZING!"];
   const LIGHT_COLORS = ['#ef4444', '#facc15', '#22c55e', '#38bdf8'];
 
   // phase: ready | aim | rolling | over
@@ -442,15 +447,15 @@
     liveCritter = game.critter ? { ...game.critter } : null;
 
     const callouts = {
-      turkey: { text: `TURKEY! (${r.strikeStreak}x)`, color: '#b45309', big: true },
-      double: { text: 'DOUBLE!', color: '#b45309', big: true },
-      strike: { text: 'STRIKE!', color: '#b45309', big: true },
-      spare: { text: 'SPARE!', color: '#0369a1', big: false },
-      dodge: { text: 'HE MOVED!', color: '#dc2626', big: false },
-      split: { text: 'SPLIT!', color: '#dc2626', big: false },
-      gutter: { text: 'GUTTER BALL!', color: '#53698a', big: false },
-      miss: { text: 'Miss!', color: '#53698a', big: false },
-      hit: { text: `${r.pinsDown} ${r.pinsDown === 1 ? 'pin' : 'pins'}`, color: '#0f2340', big: false },
+      turkey: { text: `TURKEY! (${r.strikeStreak}x)`, color: '#facc15', big: true },
+      double: { text: 'DOUBLE!', color: '#facc15', big: true },
+      strike: { text: 'STRIKE!', color: '#facc15', big: true },
+      spare: { text: 'SPARE!', color: '#38bdf8', big: false },
+      dodge: { text: 'HE MOVED!', color: '#f87171', big: false },
+      split: { text: 'SPLIT!', color: '#f87171', big: false },
+      gutter: { text: 'GUTTER BALL!', color: '#e2e8f0', big: false },
+      miss: { text: 'Miss!', color: '#e2e8f0', big: false },
+      hit: { text: `${r.pinsDown} ${r.pinsDown === 1 ? 'pin' : 'pins'}`, color: '#ffffff', big: false },
     };
     const info = callouts[r.event];
     banner = { text: info.text, color: info.color, until: now + 1350 };
@@ -461,7 +466,7 @@
       if (r.rackReset && game.frame % 3 === 0) {
         hatGagPin = 1 + (game.frame % 3);
         const p = game.pins[hatGagPin - 1];
-        quip = { x: laneX(p.x, p.y), y: laneY(p.y) - 30, text: 'Hey, my hat!', until: now + 1800 };
+        quip = { x: laneX(p.x, p.y), y: laneY(p.y) - 32, text: 'Hey, my hat!', until: now + 1800 };
       }
     } else if (r.event === 'gutter' || r.event === 'miss') {
       danceUntil = now + 1900;
@@ -470,7 +475,7 @@
         const speaker = standing[game.rolls.length % standing.length];
         quip = {
           x: laneX(speaker.x, speaker.y),
-          y: laneY(speaker.y) - 32,
+          y: laneY(speaker.y) - 34,
           text: GUTTER_QUIPS[game.rolls.length % GUTTER_QUIPS.length],
           until: now + 1900,
         };
@@ -478,7 +483,7 @@
     } else if (r.event === 'dodge' && r.dodgedPin) {
       const p = game.pins.find(pin => pin.id === r.dodgedPin.id);
       if (p) {
-        quip = { x: laneX(p.x, p.y), y: laneY(p.y) - 32, text: 'NOPE! Too slow!', until: now + 1800 };
+        quip = { x: laneX(p.x, p.y), y: laneY(p.y) - 34, text: 'NOPE! Too slow!', until: now + 1800 };
       }
     }
 
@@ -501,7 +506,7 @@
   }
 
   function drawPine(x, y, s) {
-    ctx.fillStyle = '#14532d';
+    ctx.fillStyle = '#0f3d24';
     for (let k = 0; k < 3; k++) {
       const ty = y - k * s * 0.6;
       const tw = s * (1 - k * 0.22);
@@ -512,7 +517,7 @@
       ctx.closePath();
       ctx.fill();
     }
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.fillStyle = 'rgba(235, 248, 255, 0.9)';
     ctx.beginPath();
     ctx.moveTo(x, y - s * 2.1);
     ctx.lineTo(x - s * 0.35, y - s * 1.55);
@@ -521,97 +526,157 @@
     ctx.fill();
   }
 
-  function drawLane(now) {
-    // Winter sky backdrop behind pin deck + snowy floor sides.
-    const sky = ctx.createLinearGradient(0, 0, 0, H);
-    sky.addColorStop(0, '#9bc7ee');
-    sky.addColorStop(0.22, '#cde4f9');
-    sky.addColorStop(1, '#d9ecfc');
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, W, H);
-
-    // Decorative snowy pine trees framing the icy alley.
-    drawPine(34, 155, 22);
-    drawPine(64, 122, 16);
-    drawPine(W - 34, 155, 22);
-    drawPine(W - 64, 122, 16);
-
-    // Twinkling North Pole holiday lights archway at the top.
-    ctx.strokeStyle = '#334155';
-    ctx.lineWidth = 1.6;
+  function drawWorkshop(x, y) {
+    // Cozy warm-lit North Pole cabin in the background left!
+    ctx.fillStyle = '#6b2f1a';
+    ctx.fillRect(x, y, 48, 34);
+    ctx.fillStyle = '#f8fafc';
     ctx.beginPath();
-    ctx.moveTo(12, 18);
-    ctx.quadraticCurveTo(W / 2, 46, W - 12, 18);
-    ctx.stroke();
-    for (let i = 0; i < 11; i++) {
-      const u = (i + 0.5) / 11;
-      const lx = 12 + u * (W - 24);
-      const ly = 18 + 4 * u * (1 - u) * 14 + 6;
-      const twinkle = 0.65 + 0.35 * Math.sin(now * 0.005 + i * 1.3);
-      ctx.fillStyle = LIGHT_COLORS[i % LIGHT_COLORS.length];
-      ctx.globalAlpha = reducedMotion ? 0.9 : twinkle;
+    ctx.moveTo(x - 6, y + 2);
+    ctx.lineTo(x + 24, y - 16);
+    ctx.lineTo(x + 54, y + 2);
+    ctx.closePath();
+    ctx.fill();
+    // Glowing cozy golden windows.
+    ctx.fillStyle = '#fde047';
+    ctx.fillRect(x + 8, y + 10, 11, 11);
+    ctx.fillRect(x + 29, y + 10, 11, 11);
+    ctx.strokeStyle = '#6b2f1a';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(x + 8, y + 10, 11, 11);
+    ctx.strokeRect(x + 29, y + 10, 11, 11);
+  }
+
+  function drawLane(now) {
+    // Deep starry North Pole night sky (iconic 1999 contrast!).
+    const sky = ctx.createLinearGradient(0, 0, 0, 165);
+    sky.addColorStop(0, '#0a1633');
+    sky.addColorStop(1, '#1c3b72');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, 175);
+
+    // Twinkling stars + crescent moon.
+    for (const st of stars) {
+      ctx.fillStyle = '#ffffff';
+      ctx.globalAlpha = reducedMotion ? 0.8 : 0.45 + 0.55 * Math.sin(now * 0.003 + st.ph);
       ctx.beginPath();
-      ctx.arc(lx, ly, 4.2, 0, Math.PI * 2);
+      ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.globalAlpha = 1;
-
-    const topY = laneY(1.04);
-    const botY = laneY(-0.14);
-
-    // Tapered outer gutters (recessed icy channels).
-    ctx.fillStyle = '#a8cbed';
+    ctx.fillStyle = '#fef3c7';
     ctx.beginPath();
-    ctx.moveTo(laneX(0, 1.04), topY);
-    ctx.lineTo(laneX(1, 1.04), topY);
-    ctx.lineTo(laneX(1, -0.14), botY);
-    ctx.lineTo(laneX(0, -0.14), botY);
+    ctx.arc(348, 34, 13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#0e2046';
+    ctx.beginPath();
+    ctx.arc(354, 31, 11, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rolling snowy North Pole hills & snowbanks.
+    ctx.fillStyle = '#d7eafc';
+    ctx.beginPath();
+    ctx.moveTo(0, 155);
+    ctx.quadraticCurveTo(90, 118, 200, 138);
+    ctx.quadraticCurveTo(310, 114, W, 150);
+    ctx.lineTo(W, H);
+    ctx.lineTo(0, H);
     ctx.closePath();
     ctx.fill();
 
-    // Main tapered icy lane surface between GUTTER_X and 1 - GUTTER_X.
+    // North Pole workshop & snow-laden evergreens framing the alley.
+    drawWorkshop(14, 114);
+    drawPine(74, 148, 17);
+    drawPine(W - 34, 160, 22);
+    drawPine(W - 70, 140, 16);
+
+    const topY = laneY(1.04);
+    const botY = laneY(-0.28);
+
+    // Recessed icy outer gutter channels.
+    ctx.fillStyle = '#7ba7d4';
+    ctx.beginPath();
+    ctx.moveTo(laneX(0, 1.04), topY);
+    ctx.lineTo(laneX(1, 1.04), topY);
+    ctx.lineTo(laneX(1, -0.28), botY);
+    ctx.lineTo(laneX(0, -0.28), botY);
+    ctx.closePath();
+    ctx.fill();
+
+    // Bright icy bowling alley surface (high contrast against night sky!).
     const grad = ctx.createLinearGradient(0, topY, 0, botY);
-    grad.addColorStop(0, '#eaf5ff');
-    grad.addColorStop(0.5, '#fafdff');
-    grad.addColorStop(1, '#e1f0ff');
+    grad.addColorStop(0, '#dff0ff');
+    grad.addColorStop(0.45, '#f9fdff');
+    grad.addColorStop(1, '#d3e9ff');
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.moveTo(laneX(L.GUTTER_X, 1.04), topY);
     ctx.lineTo(laneX(1 - L.GUTTER_X, 1.04), topY);
-    ctx.lineTo(laneX(1 - L.GUTTER_X, -0.14), botY);
-    ctx.lineTo(laneX(L.GUTTER_X, -0.14), botY);
+    ctx.lineTo(laneX(1 - L.GUTTER_X, -0.28), botY);
+    ctx.lineTo(laneX(L.GUTTER_X, -0.28), botY);
     ctx.closePath();
     ctx.fill();
 
-    // Subtle converging ice-board seams for crisp depth perspective.
-    ctx.strokeStyle = 'rgba(148, 190, 232, 0.35)';
+    // Converging perspective ice-board seams.
+    ctx.strokeStyle = 'rgba(130, 178, 224, 0.38)';
     ctx.lineWidth = 1;
     for (let k = 1; k < 8; k++) {
       const bx = L.GUTTER_X + (k / 8) * (1 - 2 * L.GUTTER_X);
       ctx.beginPath();
       ctx.moveTo(laneX(bx, 1.04), topY);
-      ctx.lineTo(laneX(bx, -0.14), botY);
+      ctx.lineTo(laneX(bx, -0.28), botY);
       ctx.stroke();
     }
 
-    // Gutter border rails.
-    ctx.strokeStyle = '#7ba8d4';
+    // Crisp gutter rails.
+    ctx.strokeStyle = '#5382b2';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(laneX(L.GUTTER_X, 1.04), topY);
-    ctx.lineTo(laneX(L.GUTTER_X, -0.14), botY);
+    ctx.lineTo(laneX(L.GUTTER_X, -0.28), botY);
     ctx.moveTo(laneX(1 - L.GUTTER_X, 1.04), topY);
-    ctx.lineTo(laneX(1 - L.GUTTER_X, -0.14), botY);
+    ctx.lineTo(laneX(1 - L.GUTTER_X, -0.28), botY);
     ctx.stroke();
 
-    // Back snow bumper behind pin deck.
-    ctx.fillStyle = '#0f2340';
-    ctx.fillRect(laneX(0, 1.04), topY - 12, laneWidthAt(1.04), 13);
+    // Iconic dark bowling-alley hood over the pin deck with candy-cane trim & lights!
+    const hoodL = laneX(0, 1.04) - 8;
+    const hoodW = laneWidthAt(1.04) + 16;
+    const hoodH = 42;
+    const hoodTop = topY - hoodH + 4;
+    ctx.fillStyle = '#0b1630';
+    ctx.fillRect(hoodL + 6, hoodTop + 14, hoodW - 12, hoodH - 10);
+    // Red-and-white North Pole hood valance.
+    ctx.fillStyle = '#991b1b';
+    ctx.beginPath();
+    ctx.roundRect(hoodL, hoodTop, hoodW, 24, 6);
+    ctx.fill();
+    ctx.strokeStyle = '#fef2f2';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    // Snow drift cap on top of the hood.
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(hoodL - 2, hoodTop + 4);
+    ctx.quadraticCurveTo(hoodL + hoodW * 0.25, hoodTop - 8, hoodL + hoodW * 0.5, hoodTop - 2);
+    ctx.quadraticCurveTo(hoodL + hoodW * 0.78, hoodTop - 9, hoodL + hoodW + 2, hoodTop + 4);
+    ctx.closePath();
+    ctx.fill();
+    // Twinkling fairy lights across the hood!
+    for (let i = 0; i < 9; i++) {
+      const lx = hoodL + 12 + (i / 8) * (hoodW - 24);
+      const ly = hoodTop + 15;
+      ctx.fillStyle = LIGHT_COLORS[i % LIGHT_COLORS.length];
+      ctx.globalAlpha = reducedMotion ? 0.95 : 0.65 + 0.35 * Math.sin(now * 0.006 + i * 1.4);
+      ctx.beginPath();
+      ctx.arc(lx, ly, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
 
     // Candy-cane foul line at y = 0.
     const fl = laneX(L.GUTTER_X, 0);
     const fr = laneX(1 - L.GUTTER_X, 0);
-    const fy = laneY(0) + 4;
+    const fy = laneY(0) + 2;
     ctx.save();
     ctx.beginPath();
     ctx.rect(fl, fy, fr - fl, 5);
@@ -631,7 +696,7 @@
     ctx.restore();
   }
 
-  // Classic 1999 glowing 9-arrow sweeping bar at the start of the lane.
+  // Classic 1999 glowing 9-arrow sweeping bar in front of Santa.
   function drawAimArrows(activeAim) {
     const mid = (L.ARROW_COUNT - 1) / 2;
     for (let i = 0; i < L.ARROW_COUNT; i++) {
@@ -647,12 +712,12 @@
       ctx.translate(px, py);
       if (lit) {
         ctx.shadowColor = isGutterArrow ? '#ef4444' : '#f59e0b';
-        ctx.shadowBlur = 10;
+        ctx.shadowBlur = 11;
       }
       ctx.fillStyle = lit
         ? (isGutterArrow ? '#ef4444' : '#facc15')
-        : (isGutterArrow ? 'rgba(220, 38, 38, 0.22)' : 'rgba(3, 105, 161, 0.24)');
-      ctx.strokeStyle = lit ? '#78350f' : 'rgba(15, 35, 64, 0.18)';
+        : (isGutterArrow ? 'rgba(220, 38, 38, 0.28)' : 'rgba(3, 105, 161, 0.28)');
+      ctx.strokeStyle = lit ? '#78350f' : 'rgba(15, 35, 64, 0.22)';
       ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.moveTo(0, -10);
@@ -666,7 +731,8 @@
     }
   }
 
-  function drawSnowman(x, y, s, id, mode, opts = {}) {
+  // Cheeky little North Pole Elf pin (green tunic, buckled belt, pointy hat with bell!).
+  function drawElf(x, y, s, id, mode, opts = {}) {
     const angle = opts.angle || 0;
     const alpha = opts.alpha !== undefined ? opts.alpha : 1;
     const signText = opts.signText || null;
@@ -678,94 +744,257 @@
     ctx.rotate(angle);
 
     if (mode !== 'tumbling') {
-      ctx.fillStyle = 'rgba(15, 35, 64, 0.13)';
+      ctx.fillStyle = 'rgba(15, 35, 64, 0.16)';
       ctx.beginPath();
-      ctx.ellipse(0, s * 0.72, s * 0.86, s * 0.28, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, s * 0.85, s * 0.78, s * 0.24, 0, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Stick arms (raised in panic or dancing!).
-    ctx.strokeStyle = '#78350f';
-    ctx.lineWidth = 1.5;
-    const armL = (mode === 'panic' || mode === 'dance') ? -s * 1.15 : -s * 0.35;
-    const armR = (mode === 'panic' || mode === 'dance' || mode === 'wave' || signText) ? -s * 1.1 : -s * 0.35;
+    // Little boots & striped elf legs.
+    ctx.strokeStyle = '#dc2626';
+    ctx.lineWidth = s * 0.24;
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(-s * 0.55, -s * 0.55);
-    ctx.lineTo(-s * 1.15, armL);
-    ctx.moveTo(s * 0.55, -s * 0.55);
-    ctx.lineTo(s * 1.15, armR);
+    ctx.moveTo(-s * 0.24, s * 0.18);
+    ctx.lineTo(-s * 0.28, s * 0.72);
+    ctx.moveTo(s * 0.24, s * 0.18);
+    ctx.lineTo(s * 0.28, s * 0.72);
     ctx.stroke();
-
-    // Three snowballs.
-    ctx.fillStyle = '#ffffff';
-    ctx.strokeStyle = '#7aa0c8';
-    ctx.lineWidth = 1.3;
-    [[0, 0.08, 0.86], [0, -0.68, 0.62], [0, -1.25, 0.44]].forEach(([dx, dy, r]) => {
-      ctx.beginPath();
-      ctx.arc(dx * s, dy * s, r * s, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    });
-
-    // Winter scarf.
-    ctx.fillStyle = SCARF_COLORS[id % SCARF_COLORS.length];
-    ctx.fillRect(-s * 0.45, -s * 0.96, s * 0.9, s * 0.24);
-    ctx.fillRect(s * 0.14, -s * 0.82, s * 0.22, s * 0.5);
-
-    // Coal eyes & expression.
-    ctx.fillStyle = '#0f172a';
+    ctx.fillStyle = '#14532d';
     ctx.beginPath();
-    ctx.arc(-s * 0.15, -s * 1.32, s * 0.08, 0, Math.PI * 2);
-    ctx.arc(s * 0.15, -s * 1.32, s * 0.08, 0, Math.PI * 2);
+    ctx.ellipse(-s * 0.36, s * 0.78, s * 0.24, s * 0.13, 0, 0, Math.PI * 2);
+    ctx.ellipse(s * 0.36, s * 0.78, s * 0.24, s * 0.13, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.beginPath();
-    if (mode === 'panic') ctx.arc(0, -s * 1.1, s * 0.12, 0, Math.PI * 2);
-    else ctx.arc(0, -s * 1.16, s * 0.15, 0.2, Math.PI - 0.2);
-    ctx.stroke();
 
-    // Carrot nose.
-    ctx.fillStyle = '#f97316';
+    // Arms (raised in panic, dancing, or holding a sign!).
+    const armL = (mode === 'panic' || mode === 'dance') ? -s * 1.15 : -s * 0.2;
+    const armR = (mode === 'panic' || mode === 'dance' || signText) ? -s * 1.15 : -s * 0.2;
+    ctx.strokeStyle = '#16a34a';
+    ctx.lineWidth = s * 0.24;
     ctx.beginPath();
-    ctx.moveTo(0, -s * 1.24);
-    ctx.lineTo(s * 0.42, -s * 1.18);
-    ctx.lineTo(0, -s * 1.12);
+    ctx.moveTo(-s * 0.45, -s * 0.55);
+    ctx.lineTo(-s * 0.98, armL);
+    ctx.moveTo(s * 0.45, -s * 0.55);
+    ctx.lineTo(s * 0.98, armR);
+    ctx.stroke();
+    // Little mittens.
+    ctx.fillStyle = '#fde68a';
+    ctx.beginPath();
+    ctx.arc(-s * 0.98, armL, s * 0.15, 0, Math.PI * 2);
+    ctx.arc(s * 0.98, armR, s * 0.15, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Festive green elf tunic + jagged collar + black belt with gold buckle.
+    ctx.fillStyle = id % 2 === 0 ? '#16a34a' : '#15803d';
+    ctx.strokeStyle = '#14532d';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.46, -s * 0.75);
+    ctx.lineTo(s * 0.46, -s * 0.75);
+    ctx.lineTo(s * 0.62, s * 0.26);
+    ctx.lineTo(-s * 0.62, s * 0.26);
     ctx.closePath();
     ctx.fill();
+    ctx.stroke();
+    // Red festive collar.
+    ctx.fillStyle = '#dc2626';
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.46, -s * 0.75);
+    ctx.lineTo(0, -s * 0.42);
+    ctx.lineTo(s * 0.46, -s * 0.75);
+    ctx.closePath();
+    ctx.fill();
+    // Black belt & gold buckle.
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(-s * 0.54, -s * 0.14, s * 1.08, s * 0.2);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(-s * 0.14, -s * 0.16, s * 0.28, s * 0.24);
 
-    // Top hat (optionally tilted crooked after the pinsetter gag!).
+    // Pointy elf ears & rosy head.
+    ctx.fillStyle = '#fed7aa';
+    ctx.strokeStyle = '#c28b5a';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.46, -s * 1.18); ctx.lineTo(-s * 0.8, -s * 1.32); ctx.lineTo(-s * 0.45, -s * 1.02);
+    ctx.moveTo(s * 0.46, -s * 1.18); ctx.lineTo(s * 0.8, -s * 1.32); ctx.lineTo(s * 0.45, -s * 1.02);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(0, -s * 1.14, s * 0.48, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Rosy cheeks, eyes & expression.
+    ctx.fillStyle = 'rgba(248, 113, 113, 0.45)';
+    ctx.beginPath();
+    ctx.arc(-s * 0.24, -s * 1.06, s * 0.1, 0, Math.PI * 2);
+    ctx.arc(s * 0.24, -s * 1.06, s * 0.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.arc(-s * 0.16, -s * 1.2, s * 0.08, 0, Math.PI * 2);
+    ctx.arc(s * 0.16, -s * 1.2, s * 0.08, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    if (mode === 'panic') ctx.arc(0, -s * 0.96, s * 0.13, 0, Math.PI * 2);
+    else ctx.arc(0, -s * 1.02, s * 0.16, 0.2, Math.PI - 0.2);
+    ctx.stroke();
+
+    // Pointy green/red elf hat with golden jingle bell!
     ctx.save();
     if (crookedHat) {
-      ctx.translate(s * 0.14, -s * 1.72);
-      ctx.rotate(0.45);
-      ctx.translate(0, s * 1.72);
+      ctx.translate(s * 0.15, -s * 1.52);
+      ctx.rotate(0.5);
+      ctx.translate(0, s * 1.52);
     }
-    ctx.fillStyle = '#1e293b';
-    ctx.fillRect(-s * 0.42, -s * 1.72, s * 0.84, s * 0.18);
-    ctx.fillRect(-s * 0.26, -s * 2.15, s * 0.52, s * 0.45);
-    ctx.fillStyle = SCARF_COLORS[id % SCARF_COLORS.length];
-    ctx.fillRect(-s * 0.26, -s * 1.82, s * 0.52, s * 0.1);
+    ctx.fillStyle = id % 3 === 0 ? '#dc2626' : '#16a34a';
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.5, -s * 1.48);
+    ctx.lineTo(s * 0.5, -s * 1.48);
+    ctx.lineTo(s * 0.18, -s * 2.35);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(-s * 0.54, -s * 1.56, s * 1.08, s * 0.18);
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath();
+    ctx.arc(s * 0.18, -s * 2.38, s * 0.15, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
 
-    // Mini cheeky protest sign held up by a snowman while you aim!
+    // Mini cheeky protest sign held up while Santa aims!
     if (signText) {
       ctx.font = '700 8px system-ui, sans-serif';
-      const sw = Math.max(46, ctx.measureText(signText).width + 8);
+      const sw = Math.max(48, ctx.measureText(signText).width + 8);
       ctx.fillStyle = '#fefce8';
       ctx.strokeStyle = '#92400e';
       ctx.lineWidth = 1.2;
-      ctx.fillRect(s * 1.05 - sw / 2, -s * 2.85, sw, 14);
-      ctx.strokeRect(s * 1.05 - sw / 2, -s * 2.85, sw, 14);
+      ctx.fillRect(s * 0.98 - sw / 2, -s * 2.85, sw, 14);
+      ctx.strokeRect(s * 0.98 - sw / 2, -s * 2.85, sw, 14);
       ctx.strokeStyle = '#78350f';
       ctx.beginPath();
-      ctx.moveTo(s * 1.05, -s * 1.1);
-      ctx.lineTo(s * 1.05, -s * 1.45);
+      ctx.moveTo(s * 0.98, -s * 1.15);
+      ctx.lineTo(s * 0.98, -s * 1.45);
       ctx.stroke();
       ctx.fillStyle = '#7c2d12';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(signText, s * 1.05, -s * 2.85 + 7.5);
+      ctx.fillText(signText, s * 0.98, -s * 2.85 + 7.5);
     }
 
+    ctx.restore();
+  }
+
+  // Jolly Santa Claus seen from behind at the bottom of the lane (iconic 1999 view!).
+  function drawSanta(x, y, throwT, hasBall) {
+    ctx.save();
+    ctx.translate(x, y);
+    // Subtle lean/follow-through when bowling!
+    const follow = throwT > 0 ? Math.sin(Math.min(1, throwT * 3.2) * Math.PI) : 0;
+    ctx.translate(0, -follow * 8);
+
+    // Shadow on icy approach.
+    ctx.fillStyle = 'rgba(15, 35, 64, 0.22)';
+    ctx.beginPath();
+    ctx.ellipse(0, 32, 30, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Boots.
+    ctx.fillStyle = '#111827';
+    ctx.beginPath();
+    ctx.ellipse(-12, 29, 9, 5, 0, 0, Math.PI * 2);
+    ctx.ellipse(12, 29, 9, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Big red Santa coat (seen from behind).
+    ctx.fillStyle = '#dc2626';
+    ctx.strokeStyle = '#7f1d1d';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(0, 4, 27, 24, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Fluffy white coat hem & belt.
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.roundRect(-26, 17, 52, 8, 4);
+    ctx.fill();
+    ctx.fillStyle = '#111827';
+    ctx.fillRect(-26, 5, 52, 7);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(-6, 4, 12, 9);
+
+    // Left arm & bowling right arm (swings forward on throw!).
+    ctx.strokeStyle = '#dc2626';
+    ctx.lineWidth = 10;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-22, -6);
+    ctx.lineTo(-30, 6 - follow * 10);
+    ctx.moveTo(22, -6);
+    ctx.lineTo(28, 8 - follow * 22);
+    ctx.stroke();
+    // White cuffs & dark mittens.
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(-29, 5 - follow * 10, 5.5, 0, Math.PI * 2);
+    ctx.arc(28, 7 - follow * 22, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // White hair/beard peeking around Santa's head & iconic red pom-pom hat!
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath();
+    ctx.arc(0, -18, 15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#dc2626';
+    ctx.beginPath();
+    ctx.moveTo(-15, -20);
+    ctx.lineTo(15, -20);
+    ctx.lineTo(8, -42);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.roundRect(-17, -24, 34, 7, 3);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(10, -41, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Glossy bowling ball tucked in Santa's right hand while aiming.
+    if (hasBall) {
+      drawBowlingBall(26, 12, 11);
+    }
+    ctx.restore();
+  }
+
+  function drawBowlingBall(x, y, r) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(15, 35, 64, 0.22)';
+    ctx.beginPath();
+    ctx.ellipse(x, y + r * 0.82, r * 0.95, r * 0.34, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Classic glossy midnight-blue / icy bowling ball with finger holes!
+    const g = ctx.createRadialGradient(x - r * 0.32, y - r * 0.32, r * 0.12, x, y, r);
+    g.addColorStop(0, '#93c5fd');
+    g.addColorStop(0.45, '#1d4ed8');
+    g.addColorStop(1, '#1e3a8a');
+    ctx.fillStyle = g;
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Three classic finger holes.
+    ctx.fillStyle = '#0b1630';
+    ctx.beginPath();
+    ctx.arc(x - r * 0.22, y - r * 0.25, r * 0.13, 0, Math.PI * 2);
+    ctx.arc(x + r * 0.14, y - r * 0.28, r * 0.13, 0, Math.PI * 2);
+    ctx.arc(x - r * 0.04, y + r * 0.05, r * 0.14, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
   }
 
@@ -786,7 +1015,6 @@
     ctx.beginPath();
     ctx.ellipse(1, 2, 7, 4, 0, 0, Math.PI * 2);
     ctx.fill();
-    // Big frog eyes.
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
     ctx.arc(5, -6, 3.2, 0, Math.PI * 2);
@@ -797,19 +1025,13 @@
     ctx.arc(5.8, -6, 1.4, 0, Math.PI * 2);
     ctx.arc(-0.2, -6, 1.4, 0, Math.PI * 2);
     ctx.fill();
-    // Iconic 1999 red Santa hat!
     ctx.fillStyle = '#dc2626';
     ctx.beginPath();
-    ctx.moveTo(-6, -8);
-    ctx.lineTo(6, -8);
-    ctx.lineTo(-3, -19);
-    ctx.closePath();
+    ctx.moveTo(-6, -8); ctx.lineTo(6, -8); ctx.lineTo(-3, -19); ctx.closePath();
     ctx.fill();
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(-7, -9.5, 14, 3);
-    ctx.beginPath();
-    ctx.arc(-3, -19, 2.5, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.beginPath(); ctx.arc(-3, -19, 2.5, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   }
 
@@ -822,7 +1044,6 @@
     ctx.beginPath();
     ctx.ellipse(0, 7 + hop * 0.4, 12, 4, 0, 0, Math.PI * 2);
     ctx.fill();
-    // Fluffy white body + cotton tail.
     ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = '#94a3b8';
     ctx.lineWidth = 1.2;
@@ -832,7 +1053,6 @@
     ctx.arc(8, -4, 5.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    // Tall bunny ears.
     ctx.beginPath();
     ctx.ellipse(6, -13, 2.4, 6.5, -0.15, 0, Math.PI * 2);
     ctx.ellipse(10, -13, 2.4, 6.5, 0.15, 0, Math.PI * 2);
@@ -844,53 +1064,36 @@
     ctx.ellipse(10, -13, 1.1, 4, 0.15, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#0f172a';
-    ctx.beginPath();
-    ctx.arc(10.5, -5, 1.2, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.beginPath(); ctx.arc(10.5, -5, 1.2, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   }
 
   function drawReindeer(x, y, side, bonked) {
     ctx.save();
     ctx.translate(x, y);
-    // Face inward toward the lane.
     ctx.scale(side === 'left' ? 1 : -1, 1);
     if (bonked > 0) ctx.rotate(-Math.sin(Math.min(1, bonked * 2) * Math.PI) * 0.35);
-
-    // Body + neck peeking from side.
     ctx.fillStyle = '#78350f';
     ctx.beginPath();
     ctx.ellipse(-8, 6, 15, 9, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillRect(0, -12, 8, 16);
-
-    // Festive scarf.
     ctx.fillStyle = '#dc2626';
     ctx.fillRect(-1, -4, 10, 4);
-
-    // Head.
     ctx.fillStyle = '#92400e';
     ctx.beginPath();
     ctx.ellipse(7, -14, 9, 6.5, 0, 0, Math.PI * 2);
     ctx.fill();
-
-    // Antlers.
     ctx.strokeStyle = '#451a03';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(3, -19); ctx.lineTo(0, -31); ctx.moveTo(1, -26); ctx.lineTo(-4, -29);
     ctx.moveTo(7, -19); ctx.lineTo(10, -31); ctx.moveTo(9, -26); ctx.lineTo(14, -29);
     ctx.stroke();
-
-    // Eye & glowing red nose!
     ctx.fillStyle = '#0f172a';
-    ctx.beginPath();
-    ctx.arc(8, -15, 1.5, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.beginPath(); ctx.arc(8, -15, 1.5, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = bonked > 0 ? '#facc15' : '#ef4444';
-    ctx.beginPath();
-    ctx.arc(16, -13, bonked > 0 ? 4.2 : 3, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.beginPath(); ctx.arc(16, -13, bonked > 0 ? 4.2 : 3, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   }
 
@@ -915,40 +1118,30 @@
     ctx.restore();
   }
 
-  function drawSnowball(x, y, r) {
-    ctx.save();
-    ctx.fillStyle = 'rgba(15, 35, 64, 0.16)';
-    ctx.beginPath();
-    ctx.ellipse(x, y + r * 0.78, r * 0.95, r * 0.36, 0, 0, Math.PI * 2);
-    ctx.fill();
-    const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.15, x, y, r);
-    g.addColorStop(0, '#ffffff');
-    g.addColorStop(0.75, '#e0f2fe');
-    g.addColorStop(1, '#93c5fd');
-    ctx.fillStyle = g;
-    ctx.strokeStyle = '#6495c2';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-  }
-
+  // Iconic 1999 mechanical pinsetter rack lowering from the hood on vertical rods!
   function drawPinsetter(progress) {
-    // Drops down across pin deck and rises back up (0..1).
     const drop = Math.sin(progress * Math.PI);
-    const barY = laneY(1.02) + drop * (laneY(0.56) - laneY(1.02));
-    const left = laneX(L.GUTTER_X, 0.75) - 6;
-    const right = laneX(1 - L.GUTTER_X, 0.75) + 6;
+    const hoodY = laneY(1.04) - 16;
+    const barY = hoodY + drop * (laneY(0.58) - hoodY);
+    const left = laneX(L.GUTTER_X, 0.78) - 4;
+    const right = laneX(1 - L.GUTTER_X, 0.78) + 4;
     ctx.save();
+    // Vertical steel suspension rods.
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(left + 20, hoodY); ctx.lineTo(left + 20, barY - 10);
+    ctx.moveTo(W / 2, hoodY); ctx.lineTo(W / 2, barY - 10);
+    ctx.moveTo(right - 20, hoodY); ctx.lineTo(right - 20, barY - 10);
+    ctx.stroke();
+    // Red-and-chrome pinsetter rake bar.
     ctx.fillStyle = '#dc2626';
     ctx.strokeStyle = '#7f1d1d';
     ctx.lineWidth = 2;
     ctx.fillRect(left, barY - 12, right - left, 14);
     ctx.strokeRect(left, barY - 12, right - left, 14);
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillRect(left + 8, barY - 7, right - left - 16, 4);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(left + 6, barY - 7, right - left - 12, 4);
     ctx.restore();
   }
 
@@ -956,8 +1149,8 @@
     ctx.clearRect(0, 0, W, H);
     drawLane(now);
 
-    // Ambient snowflakes.
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+    // Ambient snow flurries.
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
     for (const f of flakes) {
       if (!reducedMotion) {
         f.y = (f.y + f.sp * dtSec) % H;
@@ -968,17 +1161,14 @@
       ctx.fill();
     }
 
-    // Move live hopping frog/bunny while aiming.
     if (liveCritter && phase === 'aim') {
       liveCritter = L.advanceCritter(liveCritter, dtSec);
     }
 
-    // Compute current sweeping aim when in 'aim' phase.
     const aimElapsed = Math.max(0, now - phaseT);
     const curAim = phase === 'aim' ? L.aimFromSweep(L.sweep(aimElapsed, AIM_PERIOD)) : null;
     drawAimArrows(curAim);
 
-    // Ball progress during flight (clamped >= 0 in case rAF timestamp precedes performance.now()).
     const tFlight = flight ? Math.max(0, Math.min(1, (now - flight.start) / ROLL_MS)) : 0;
     const settleProgress = flight && now - flight.start > ROLL_MS
       ? Math.min(1, (now - flight.start - ROLL_MS) / SETTLE_MS)
@@ -1013,8 +1203,8 @@
         }
       }
 
-      // Draw crisp snow track along the tapered lane.
-      ctx.strokeStyle = 'rgba(147, 197, 253, 0.5)';
+      // Glossy ice track behind the bowling ball.
+      ctx.strokeStyle = 'rgba(59, 130, 246, 0.25)';
       ctx.lineWidth = 8;
       ctx.lineCap = 'round';
       ctx.beginPath();
@@ -1027,7 +1217,7 @@
       ctx.stroke();
     }
 
-    // Draw pins (back-to-front painter's order).
+    // Draw 10 cheeky elf pins (back-to-front painter's order).
     const impactMap = new Map();
     if (flight) for (const imp of flight.result.impacts) impactMap.set(imp.id, imp);
     const showFreshRack = flight && flight.result.rackReset && settleProgress > 0.5;
@@ -1042,7 +1232,7 @@
     for (const p of pinsToDraw) {
       if (!p.standing) continue;
       const imp = !showFreshRack ? impactMap.get(p.id) : null;
-      const s = 11.2 * depthScale(p.y);
+      const s = 12 * depthScale(p.y);
       if (imp && tFlight >= imp.t) {
         const dt = Math.max(0, (now - flight.start - imp.t * ROLL_MS) / 1000);
         const travel = Math.min(dt, 0.65);
@@ -1050,13 +1240,12 @@
         const ny = imp.y + imp.vy * travel * 0.42;
         const alpha = Math.max(0, 1 - dt * 1.7);
         if (alpha > 0.02) {
-          drawSnowman(laneX(nx, ny), laneY(ny), s, p.id, 'tumbling', {
+          drawElf(laneX(nx, ny), laneY(ny), s, p.id, 'tumbling', {
             angle: (imp.vx >= 0 ? 1 : -1) * dt * 11,
             alpha,
           });
         }
       } else {
-        // Cheeky 1999 headpin sidestep animation!
         let xOff = 0;
         if (!showFreshRack && flight && flight.result.dodgedPin && flight.result.dodgedPin.id === p.id) {
           const d = flight.result.dodgedPin;
@@ -1068,29 +1257,29 @@
         const bob = reducedMotion
           ? 0
           : (dancing ? Math.abs(Math.sin(now * 0.014 + p.id)) * -5 : Math.sin(now * 0.005 + p.id * 1.1) * 1.2);
-        const sway = dancing && !reducedMotion ? Math.sin(now * 0.014 + p.id) * 0.14 : 0;
+        const sway = dancing && !reducedMotion ? Math.sin(now * 0.014 + p.id) * 0.15 : 0;
         let mode = dancing ? 'dance' : 'idle';
         if (!showFreshRack && ballPos && !ballPos.gutter && ballPos.y > 0.22 && Math.abs(ballPos.x - p.x) < 0.22) {
           mode = 'panic';
         }
         const showSign = !showFreshRack && !dancing && p.id === signPinId && phase === 'aim';
-        drawSnowman(laneX(p.x + xOff, p.y), laneY(p.y) + bob, s, p.id, mode, {
+        drawElf(laneX(p.x + xOff, p.y), laneY(p.y) + bob, s, p.id, mode, {
           angle: sway,
           signText: showSign ? signText : null,
           crookedHat: p.id === hatGagPin,
         });
         if (!showFreshRack && flight && flight.result.dodgedPin && flight.result.dodgedPin.id === p.id && tFlight >= flight.result.dodgedPin.at) {
-          drawSpeechBubble(laneX(p.x + xOff, p.y), laneY(p.y) - 26, 'NOPE!');
+          drawSpeechBubble(laneX(p.x + xOff, p.y), laneY(p.y) - 28, 'NOPE!');
         }
       }
     }
 
-    // Animated mechanical pinsetter bar sweeping between frames.
+    // Mechanical 10-rod pinsetter sweeping between frames.
     if (flight && flight.result.rackReset && settleProgress > 0 && settleProgress < 1) {
       drawPinsetter(settleProgress);
     }
 
-    // Draw classic 1999 lane visitors (Santa-hat frog, bunny, or side reindeer).
+    // Classic 1999 lane visitors (Santa-hat frog, bunny, peeking side reindeer).
     const activeCritter = flight ? flight.result.critter : (phase === 'aim' ? liveCritter : null);
     if (activeCritter) {
       const idx = flight && flight.result.critterPath
@@ -1119,40 +1308,31 @@
       }
     }
 
-    // Impatient snowman nagging if player waits > 4.5s without bowling (classic 1999 touch!).
+    // Impatient elf nagging if Santa waits > 4.5s!
     if (phase === 'aim' && aimElapsed > 4500 && !quip) {
       const standing = game.pins.filter(p => p.standing);
       if (standing.length) {
         const speaker = standing[0];
         drawSpeechBubble(
           laneX(speaker.x, speaker.y),
-          laneY(speaker.y) - 30,
+          laneY(speaker.y) - 32,
           IMPATIENT_QUIPS[Math.floor(aimElapsed / 3500) % IMPATIENT_QUIPS.length]
         );
       }
     }
 
-    // Aim snowball at foul line.
-    if (phase === 'aim' && curAim !== null) {
-      const inGutter = curAim < L.GUTTER_X || curAim > 1 - L.GUTTER_X;
-      ctx.strokeStyle = inGutter ? 'rgba(220, 38, 38, 0.45)' : 'rgba(3, 105, 161, 0.28)';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([6, 6]);
-      ctx.beginPath();
-      ctx.moveTo(laneX(curAim, 0), laneY(0));
-      ctx.lineTo(laneX(curAim, 0.92), laneY(0.92));
-      ctx.stroke();
-      ctx.setLineDash([]);
-      drawSnowball(laneX(curAim, 0), laneY(0) + 22, 14);
-    }
-
-    // Rolling snowball with perspective scaling.
+    // Rolling bowling ball with perspective scaling.
     if (flight && ballPos) {
       const r = Math.max(7.5, 14 * depthScale(Math.min(1, ballPos.y)));
-      drawSnowball(laneX(ballPos.x, ballPos.y), laneY(ballPos.y), r);
+      drawBowlingBall(laneX(ballPos.x, ballPos.y), laneY(ballPos.y), r);
     }
 
-    // Snow burst particles.
+    // Foreground: Santa standing at the foul line seen from behind!
+    const santaAim = flight ? flight.aim : (curAim !== null ? curAim : 0.5);
+    const santaX = laneX(Math.max(0.18, Math.min(0.82, santaAim)), 0);
+    drawSanta(santaX, laneY(0) + 48, flight ? tFlight : 0, phase !== 'rolling');
+
+    // Snow & gold celebration particles.
     for (let i = particles.length - 1; i >= 0; i--) {
       const pt = particles[i];
       pt.life += dtSec;
@@ -1169,18 +1349,16 @@
       ctx.restore();
     }
 
-    // Cheeky snowman speech bubble.
     if (quip && now < quip.until) {
       drawSpeechBubble(quip.x, quip.y, quip.text);
     }
 
-    // Event callout banner.
     if (banner && now < banner.until) {
       ctx.save();
       ctx.font = '800 28px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.lineWidth = 5;
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+      ctx.strokeStyle = 'rgba(11, 22, 48, 0.9)';
       ctx.strokeText(banner.text, W / 2, H * 0.45);
       ctx.fillStyle = banner.color;
       ctx.fillText(banner.text, W / 2, H * 0.45);
