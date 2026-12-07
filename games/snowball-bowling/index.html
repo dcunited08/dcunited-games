@@ -100,7 +100,7 @@
     display: block;
     width: 100%;
     height: 100%;
-    background: #eaf4ff;
+    background: #dbeeff;
     border: 1px solid var(--line);
     border-radius: 10px;
     touch-action: none;
@@ -190,14 +190,14 @@
   <span>Best <b id="best">0</b></span>
 </div>
 <button id="action" type="button">Play</button>
-<p class="help">Tap (or Space) to lock your aim, tap again to set curve. Hit the pocket for a strike — watch out for snowbank gutters and the sliding penguin!</p>
+<p class="help">Classic 1-tap bowling! Watch the glowing arrow sweep across the lane, then tap (or press Space) to bowl. Watch out for mischievous snowmen, hopping critters, and the peeking reindeer!</p>
 </div>
 <div class="board-area">
 <div class="board">
   <canvas id="game" width="400" height="500" aria-label="Snowball bowling lane"></canvas>
   <div class="overlay" id="overlay">
     <h2 id="overlay-title">Snowball Bowling</h2>
-    <p id="overlay-text">10 frames of frosty fun. Lock your aim, add curve, and topple the snowmen!</p>
+    <p id="overlay-text">Classic 10-frame holiday bowling! Time the glowing arrow and tap once to bowl.</p>
     <button id="start" type="button">Play</button>
   </div>
 </div>
@@ -208,13 +208,16 @@
 (() => {
   const L = window.SnowballLogic;
   const W = 400, H = 500;
-  const AIM_PERIOD = 1450;
-  const SPIN_PERIOD = 1150;
-  const ROLL_MS = 900;
-  const SETTLE_MS = 520;
-  const laneX = x => 16 + x * (W - 32);
-  const laneY = y => H - 72 - y * (H - 122);
+  const AIM_PERIOD = 1150;
+  const ROLL_MS = 860;
+  const SETTLE_MS = 640;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Classic 1-point perspective projection: wide foul line tapering into the pin deck.
+  const laneWidthAt = y => 348 - y * 136;
+  const laneY = y => H - 72 - y * 340;
+  const laneX = (x, y) => W / 2 + (x - 0.5) * laneWidthAt(y);
+  const depthScale = y => 1 - y * 0.34;
 
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
@@ -234,7 +237,6 @@
   const actionBtn = document.getElementById('action');
   const muteBtn = document.getElementById('mute');
 
-  // Build the 10-frame scoreboard cells once.
   const frameCells = [];
   for (let i = 0; i < L.FRAMES; i++) {
     const cell = document.createElement('div');
@@ -251,7 +253,7 @@
     frameCells.push({ cell, rolls, total });
   }
 
-  // Synthesized holiday arcade SFX (zero external assets).
+  // Synthesized retro holiday SFX (zero external assets).
   let audioCtx = null;
   let muted = false;
   function getAudio() {
@@ -278,29 +280,33 @@
     osc.start(t0);
     osc.stop(t0 + dur + 0.02);
   }
-  function sfxThrow() { playTone(260, 140, 0.16, 'triangle', 0.06); }
-  function sfxPinHit(count) {
+  const sfxThrow = () => playTone(260, 140, 0.16, 'triangle', 0.06);
+  const sfxPinHit = count => {
     const base = 320 + Math.min(count, 10) * 28;
     playTone(base, base * 0.65, 0.09, 'triangle', 0.07);
     playTone(base * 1.4, base * 0.9, 0.07, 'sine', 0.04, 0.02);
-  }
-  function sfxFanfare(big) {
+  };
+  const sfxFanfare = big => {
     const notes = big ? [523, 659, 784, 1047] : [523, 659, 784];
     notes.forEach((f, i) => playTone(f, f, 0.18, 'triangle', 0.07, i * 0.075));
-  }
-  function sfxGutter() {
+  };
+  const sfxGutter = () => {
     playTone(340, 150, 0.32, 'sawtooth', 0.05);
     playTone(230, 110, 0.32, 'triangle', 0.06, 0.18);
-  }
-  function sfxSquawk() {
-    playTone(680, 960, 0.08, 'square', 0.04);
-    playTone(920, 560, 0.1, 'square', 0.04, 0.07);
-  }
+  };
+  const sfxBoing = () => {
+    playTone(240, 740, 0.14, 'sine', 0.07);
+    playTone(720, 420, 0.12, 'triangle', 0.05, 0.12);
+  };
+  const sfxReindeer = () => {
+    playTone(190, 290, 0.12, 'sawtooth', 0.05);
+    playTone(290, 160, 0.16, 'sawtooth', 0.05, 0.10);
+  };
 
-  // Background snow flurries & impact snow particles.
+  // Ambient snow flurries & snow burst particles.
   const flakes = Array.from({ length: 28 }, (_, i) => ({
-    x: ((i * 53) % W),
-    y: ((i * 89) % H),
+    x: (i * 53) % W,
+    y: (i * 89) % H,
     r: 1.2 + (i % 3) * 0.8,
     sp: 14 + (i % 5) * 6,
     drift: (i % 2 ? 1 : -1) * (5 + (i % 4) * 3),
@@ -314,7 +320,7 @@
       particles.push({
         x: px, y: py,
         vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd - 20,
+        vy: Math.sin(ang) * spd - 22,
         r: 2 + (i % 3),
         color: gold && i % 2 === 0 ? '#f59e0b' : '#ffffff',
         life: 0,
@@ -323,20 +329,23 @@
     }
   }
 
-  const GUTTER_QUIPS = ['Cold throw!', 'Snow way!', 'Nice snowbank!', 'Watch the ice!', 'Brrr-utal!'];
+  const PROTEST_SIGNS = ['ON STRIKE!', 'SNOW WAY!', 'MISS ME!', 'NO SNOW!', 'BRRR!'];
+  const GUTTER_QUIPS = ['GUTTER BALL!', 'SNOW, SNOW, BABY!', 'Nice snowbank!', 'Is that all you got?!'];
+  const IMPATIENT_QUIPS = ['ROLL IT ALREADY!', 'ANY DAY NOW!', "WE'RE MELTING!"];
   const SCARF_COLORS = ['#dc2626', '#0284c7', '#d97706', '#16a34a'];
+  const LIGHT_COLORS = ['#ef4444', '#facc15', '#22c55e', '#38bdf8'];
 
-  // phase: ready | aim | spin | rolling | over
-  let game = L.createGame(1); // preview rack behind the start overlay
+  // phase: ready | aim | rolling | over
+  let game = L.createGame(1);
   let phase = 'ready';
   let phaseT = performance.now();
   let lastFrameNow = phaseT;
-  let aim = 0.5;
-  let spin = 0;
   let liveCritter = null;
   let flight = null;
   let banner = null;
   let quip = null;
+  let danceUntil = 0;
+  let hatGagPin = null;
   let displayedScoring = L.scoreFrames([]);
   let displayedFrame = 1;
   let best = loadBest();
@@ -372,8 +381,7 @@
     renderScoreboard(displayedScoring, displayedFrame);
     const labels = {
       ready: 'Play',
-      aim: 'Tap to lock aim',
-      spin: 'Tap to throw',
+      aim: 'Tap to bowl!',
       rolling: 'Rolling...',
       over: 'Play again',
     };
@@ -395,6 +403,8 @@
     flight = null;
     banner = null;
     quip = null;
+    danceUntil = 0;
+    hatGagPin = null;
     particles.length = 0;
     overlay.hidden = true;
     setPhase('aim');
@@ -402,31 +412,31 @@
 
   function tap() {
     if (phase === 'ready' || phase === 'over') return begin();
-    if (phase === 'aim') {
-      aim = 0.06 + 0.88 * L.sweep(performance.now() - phaseT, AIM_PERIOD);
-      quip = null;
-      setPhase('spin');
-    } else if (phase === 'spin') {
-      spin = L.sweepSigned(performance.now() - phaseT, SPIN_PERIOD);
-      // Keep pre-roll rack so we can animate each pin impact in real time.
-      const prePins = game.pins.map(p => ({ ...p }));
-      const critterAtRelease = liveCritter ? { ...liveCritter } : null;
-      const result = L.roll(game, aim, spin, critterAtRelease);
-      flight = {
-        result,
-        start: performance.now(),
-        prePins,
-        playedImpacts: new Set(),
-        playedCritter: false,
-        playedGutter: false,
-      };
-      sfxThrow();
-      setPhase('rolling');
-    }
+    if (phase !== 'aim') return;
+    const elapsed = Math.max(0, performance.now() - phaseT);
+    const aim = L.aimFromSweep(L.sweep(elapsed, AIM_PERIOD));
+    const prePins = game.pins.map(p => ({ ...p }));
+    const critterAtRelease = liveCritter ? { ...liveCritter } : null;
+    const result = L.roll(game, aim, { critter: critterAtRelease });
+    quip = null;
+    hatGagPin = null;
+    flight = {
+      result,
+      aim,
+      start: performance.now(),
+      prePins,
+      playedImpacts: new Set(),
+      playedCritter: false,
+      playedDodge: false,
+      playedGutter: false,
+    };
+    sfxThrow();
+    setPhase('rolling');
   }
 
   function finishRoll() {
     const r = flight.result;
+    const now = performance.now();
     displayedScoring = { frames: r.frames, total: r.score };
     displayedFrame = game.frame;
     liveCritter = game.critter ? { ...game.critter } : null;
@@ -436,28 +446,39 @@
       double: { text: 'DOUBLE!', color: '#b45309', big: true },
       strike: { text: 'STRIKE!', color: '#b45309', big: true },
       spare: { text: 'SPARE!', color: '#0369a1', big: false },
+      dodge: { text: 'HE MOVED!', color: '#dc2626', big: false },
       split: { text: 'SPLIT!', color: '#dc2626', big: false },
-      gutter: { text: 'Gutter!', color: '#53698a', big: false },
+      gutter: { text: 'GUTTER BALL!', color: '#53698a', big: false },
       miss: { text: 'Miss!', color: '#53698a', big: false },
       hit: { text: `${r.pinsDown} ${r.pinsDown === 1 ? 'pin' : 'pins'}`, color: '#0f2340', big: false },
     };
     const info = callouts[r.event];
-    banner = { text: info.text, color: info.color, until: performance.now() + 1300 };
+    banner = { text: info.text, color: info.color, until: now + 1350 };
 
     if (r.event === 'strike' || r.event === 'double' || r.event === 'turkey' || r.event === 'spare') {
       sfxFanfare(info.big);
       spawnBurst(W / 2, laneY(0.76), info.big ? 24 : 14, true);
+      if (r.rackReset && game.frame % 3 === 0) {
+        hatGagPin = 1 + (game.frame % 3);
+        const p = game.pins[hatGagPin - 1];
+        quip = { x: laneX(p.x, p.y), y: laneY(p.y) - 30, text: 'Hey, my hat!', until: now + 1800 };
+      }
     } else if (r.event === 'gutter' || r.event === 'miss') {
-      // Standing snowman drops a cheeky winter quip!
+      danceUntil = now + 1900;
       const standing = game.pins.filter(p => p.standing);
       if (standing.length) {
         const speaker = standing[game.rolls.length % standing.length];
         quip = {
-          x: laneX(speaker.x),
-          y: laneY(speaker.y) - 34,
+          x: laneX(speaker.x, speaker.y),
+          y: laneY(speaker.y) - 32,
           text: GUTTER_QUIPS[game.rolls.length % GUTTER_QUIPS.length],
-          until: performance.now() + 1800,
+          until: now + 1900,
         };
+      }
+    } else if (r.event === 'dodge' && r.dodgedPin) {
+      const p = game.pins.find(pin => pin.id === r.dodgedPin.id);
+      if (p) {
+        quip = { x: laneX(p.x, p.y), y: laneY(p.y) - 32, text: 'NOPE! Too slow!', until: now + 1800 };
       }
     }
 
@@ -467,6 +488,7 @@
       best = u.best;
       bestEl.textContent = best;
       if (u.isNew) saveBest(best);
+      danceUntil = now + 4000;
       setPhase('over');
       overlayTitle.textContent = r.score === 300 ? 'Perfect 300!' : 'Game over';
       overlayText.textContent = `Final score: ${r.score}${u.isNew ? ' — new best!' : ''}`;
@@ -478,76 +500,126 @@
     }
   }
 
-  function drawLane() {
-    // Frosty snowbank gutter backdrop.
-    ctx.fillStyle = '#cbe2f8';
-    ctx.fillRect(0, 0, W, H);
-
-    // Gutter channels.
-    const leftEdge = laneX(L.GUTTER_X);
-    const rightEdge = laneX(1 - L.GUTTER_X);
-    const topY = laneY(1) - 18;
-    const botY = laneY(0) + 48;
-    ctx.fillStyle = '#b4d2ef';
-    ctx.fillRect(laneX(0.01), topY, leftEdge - laneX(0.01), botY - topY);
-    ctx.fillRect(rightEdge, topY, laneX(0.99) - rightEdge, botY - topY);
-
-    // Main icy lane.
-    const grad = ctx.createLinearGradient(0, topY, 0, botY);
-    grad.addColorStop(0, '#eef7ff');
-    grad.addColorStop(0.55, '#f9fcff');
-    grad.addColorStop(1, '#e6f3ff');
-    ctx.fillStyle = grad;
-    ctx.fillRect(leftEdge, topY, rightEdge - leftEdge, botY - topY);
-
-    // Subtle ice sheen stripes.
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(leftEdge, topY, rightEdge - leftEdge, botY - topY);
-    ctx.clip();
-    ctx.strokeStyle = 'rgba(186, 220, 250, 0.35)';
-    ctx.lineWidth = 18;
-    for (let y = topY + 20; y < botY; y += 90) {
+  function drawPine(x, y, s) {
+    ctx.fillStyle = '#14532d';
+    for (let k = 0; k < 3; k++) {
+      const ty = y - k * s * 0.6;
+      const tw = s * (1 - k * 0.22);
       ctx.beginPath();
-      ctx.moveTo(leftEdge - 20, y);
-      ctx.lineTo(rightEdge + 20, y - 40);
-      ctx.stroke();
-    }
-    ctx.restore();
-
-    // Lane rails.
-    ctx.strokeStyle = '#90b8df';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(leftEdge, topY, rightEdge - leftEdge, botY - topY);
-
-    // Pin deck subtle snow shade.
-    ctx.fillStyle = 'rgba(203, 226, 248, 0.35)';
-    ctx.fillRect(leftEdge + 1, topY + 1, rightEdge - leftEdge - 2, laneY(0.57) - topY);
-
-    // Classic bowling guide arrows (7 chevrons at y = 0.24).
-    const arrowY = laneY(0.24);
-    ctx.fillStyle = 'rgba(3, 105, 161, 0.25)';
-    for (let k = -3; k <= 3; k++) {
-      const ax = laneX(0.5 + k * 0.085);
-      const ay = arrowY + Math.abs(k) * 5;
-      ctx.beginPath();
-      ctx.moveTo(ax, ay - 7);
-      ctx.lineTo(ax - 4, ay + 3);
-      ctx.lineTo(ax + 4, ay + 3);
+      ctx.moveTo(x, ty - s * 0.9);
+      ctx.lineTo(x - tw, ty);
+      ctx.lineTo(x + tw, ty);
       ctx.closePath();
       ctx.fill();
     }
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.beginPath();
+    ctx.moveTo(x, y - s * 2.1);
+    ctx.lineTo(x - s * 0.35, y - s * 1.55);
+    ctx.lineTo(x + s * 0.35, y - s * 1.55);
+    ctx.closePath();
+    ctx.fill();
+  }
 
-    // Festive candy-cane foul line.
-    const fy = laneY(0) + 6;
+  function drawLane(now) {
+    // Winter sky backdrop behind pin deck + snowy floor sides.
+    const sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, '#9bc7ee');
+    sky.addColorStop(0.22, '#cde4f9');
+    sky.addColorStop(1, '#d9ecfc');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, H);
+
+    // Decorative snowy pine trees framing the icy alley.
+    drawPine(34, 155, 22);
+    drawPine(64, 122, 16);
+    drawPine(W - 34, 155, 22);
+    drawPine(W - 64, 122, 16);
+
+    // Twinkling North Pole holiday lights archway at the top.
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(12, 18);
+    ctx.quadraticCurveTo(W / 2, 46, W - 12, 18);
+    ctx.stroke();
+    for (let i = 0; i < 11; i++) {
+      const u = (i + 0.5) / 11;
+      const lx = 12 + u * (W - 24);
+      const ly = 18 + 4 * u * (1 - u) * 14 + 6;
+      const twinkle = 0.65 + 0.35 * Math.sin(now * 0.005 + i * 1.3);
+      ctx.fillStyle = LIGHT_COLORS[i % LIGHT_COLORS.length];
+      ctx.globalAlpha = reducedMotion ? 0.9 : twinkle;
+      ctx.beginPath();
+      ctx.arc(lx, ly, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    const topY = laneY(1.04);
+    const botY = laneY(-0.14);
+
+    // Tapered outer gutters (recessed icy channels).
+    ctx.fillStyle = '#a8cbed';
+    ctx.beginPath();
+    ctx.moveTo(laneX(0, 1.04), topY);
+    ctx.lineTo(laneX(1, 1.04), topY);
+    ctx.lineTo(laneX(1, -0.14), botY);
+    ctx.lineTo(laneX(0, -0.14), botY);
+    ctx.closePath();
+    ctx.fill();
+
+    // Main tapered icy lane surface between GUTTER_X and 1 - GUTTER_X.
+    const grad = ctx.createLinearGradient(0, topY, 0, botY);
+    grad.addColorStop(0, '#eaf5ff');
+    grad.addColorStop(0.5, '#fafdff');
+    grad.addColorStop(1, '#e1f0ff');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(laneX(L.GUTTER_X, 1.04), topY);
+    ctx.lineTo(laneX(1 - L.GUTTER_X, 1.04), topY);
+    ctx.lineTo(laneX(1 - L.GUTTER_X, -0.14), botY);
+    ctx.lineTo(laneX(L.GUTTER_X, -0.14), botY);
+    ctx.closePath();
+    ctx.fill();
+
+    // Subtle converging ice-board seams for crisp depth perspective.
+    ctx.strokeStyle = 'rgba(148, 190, 232, 0.35)';
+    ctx.lineWidth = 1;
+    for (let k = 1; k < 8; k++) {
+      const bx = L.GUTTER_X + (k / 8) * (1 - 2 * L.GUTTER_X);
+      ctx.beginPath();
+      ctx.moveTo(laneX(bx, 1.04), topY);
+      ctx.lineTo(laneX(bx, -0.14), botY);
+      ctx.stroke();
+    }
+
+    // Gutter border rails.
+    ctx.strokeStyle = '#7ba8d4';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(laneX(L.GUTTER_X, 1.04), topY);
+    ctx.lineTo(laneX(L.GUTTER_X, -0.14), botY);
+    ctx.moveTo(laneX(1 - L.GUTTER_X, 1.04), topY);
+    ctx.lineTo(laneX(1 - L.GUTTER_X, -0.14), botY);
+    ctx.stroke();
+
+    // Back snow bumper behind pin deck.
+    ctx.fillStyle = '#0f2340';
+    ctx.fillRect(laneX(0, 1.04), topY - 12, laneWidthAt(1.04), 13);
+
+    // Candy-cane foul line at y = 0.
+    const fl = laneX(L.GUTTER_X, 0);
+    const fr = laneX(1 - L.GUTTER_X, 0);
+    const fy = laneY(0) + 4;
     ctx.save();
     ctx.beginPath();
-    ctx.rect(leftEdge, fy, rightEdge - leftEdge, 5);
+    ctx.rect(fl, fy, fr - fl, 5);
     ctx.clip();
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(leftEdge, fy, rightEdge - leftEdge, 5);
+    ctx.fillRect(fl, fy, fr - fl, 5);
     ctx.fillStyle = '#dc2626';
-    for (let x = leftEdge - 8; x < rightEdge + 8; x += 14) {
+    for (let x = fl - 8; x < fr + 8; x += 14) {
       ctx.beginPath();
       ctx.moveTo(x, fy + 5);
       ctx.lineTo(x + 6, fy);
@@ -559,36 +631,75 @@
     ctx.restore();
   }
 
-  function drawSnowman(x, y, s, id, mode, angle = 0, alpha = 1) {
+  // Classic 1999 glowing 9-arrow sweeping bar at the start of the lane.
+  function drawAimArrows(activeAim) {
+    const mid = (L.ARROW_COUNT - 1) / 2;
+    for (let i = 0; i < L.ARROW_COUNT; i++) {
+      const axFrac = 0.055 + (i / (L.ARROW_COUNT - 1)) * 0.89;
+      const ayFrac = 0.14 - Math.abs(i - mid) * 0.015;
+      const px = laneX(axFrac, ayFrac);
+      const py = laneY(ayFrac);
+      const dist = activeAim !== null ? Math.abs(activeAim - axFrac) : 1;
+      const lit = dist < 0.085;
+      const isGutterArrow = i === 0 || i === L.ARROW_COUNT - 1;
+
+      ctx.save();
+      ctx.translate(px, py);
+      if (lit) {
+        ctx.shadowColor = isGutterArrow ? '#ef4444' : '#f59e0b';
+        ctx.shadowBlur = 10;
+      }
+      ctx.fillStyle = lit
+        ? (isGutterArrow ? '#ef4444' : '#facc15')
+        : (isGutterArrow ? 'rgba(220, 38, 38, 0.22)' : 'rgba(3, 105, 161, 0.24)');
+      ctx.strokeStyle = lit ? '#78350f' : 'rgba(15, 35, 64, 0.18)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(0, -10);
+      ctx.lineTo(-7, 5);
+      ctx.lineTo(0, 2);
+      ctx.lineTo(7, 5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawSnowman(x, y, s, id, mode, opts = {}) {
+    const angle = opts.angle || 0;
+    const alpha = opts.alpha !== undefined ? opts.alpha : 1;
+    const signText = opts.signText || null;
+    const crookedHat = !!opts.crookedHat;
+
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.translate(x, y);
     ctx.rotate(angle);
 
-    // Soft shadow under standing snowman.
     if (mode !== 'tumbling') {
-      ctx.fillStyle = 'rgba(15, 35, 64, 0.12)';
+      ctx.fillStyle = 'rgba(15, 35, 64, 0.13)';
       ctx.beginPath();
-      ctx.ellipse(0, s * 0.72, s * 0.85, s * 0.28, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, s * 0.72, s * 0.86, s * 0.28, 0, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Stick arms (raised in panic when ball approaches!).
+    // Stick arms (raised in panic or dancing!).
     ctx.strokeStyle = '#78350f';
-    ctx.lineWidth = 1.6;
-    const armUp = mode === 'panic' ? -s * 1.15 : -s * 0.35;
-    const wave = mode === 'wave' ? -s * 0.95 : armUp;
+    ctx.lineWidth = 1.5;
+    const armL = (mode === 'panic' || mode === 'dance') ? -s * 1.15 : -s * 0.35;
+    const armR = (mode === 'panic' || mode === 'dance' || mode === 'wave' || signText) ? -s * 1.1 : -s * 0.35;
     ctx.beginPath();
     ctx.moveTo(-s * 0.55, -s * 0.55);
-    ctx.lineTo(-s * 1.15, armUp);
+    ctx.lineTo(-s * 1.15, armL);
     ctx.moveTo(s * 0.55, -s * 0.55);
-    ctx.lineTo(s * 1.15, wave);
+    ctx.lineTo(s * 1.15, armR);
     ctx.stroke();
 
     // Three snowballs.
     ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = '#7aa0c8';
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = 1.3;
     [[0, 0.08, 0.86], [0, -0.68, 0.62], [0, -1.25, 0.44]].forEach(([dx, dy, r]) => {
       ctx.beginPath();
       ctx.arc(dx * s, dy * s, r * s, 0, Math.PI * 2);
@@ -596,10 +707,10 @@
       ctx.stroke();
     });
 
-    // Colorful winter scarf.
+    // Winter scarf.
     ctx.fillStyle = SCARF_COLORS[id % SCARF_COLORS.length];
     ctx.fillRect(-s * 0.45, -s * 0.96, s * 0.9, s * 0.24);
-    ctx.fillRect(s * 0.14, -s * 0.82, s * 0.22, s * 0.52);
+    ctx.fillRect(s * 0.14, -s * 0.82, s * 0.22, s * 0.5);
 
     // Coal eyes & expression.
     ctx.fillStyle = '#0f172a';
@@ -607,15 +718,10 @@
     ctx.arc(-s * 0.15, -s * 1.32, s * 0.08, 0, Math.PI * 2);
     ctx.arc(s * 0.15, -s * 1.32, s * 0.08, 0, Math.PI * 2);
     ctx.fill();
-    if (mode === 'panic') {
-      ctx.beginPath();
-      ctx.arc(0, -s * 1.1, s * 0.12, 0, Math.PI * 2);
-      ctx.stroke();
-    } else {
-      ctx.beginPath();
-      ctx.arc(0, -s * 1.16, s * 0.15, 0.2, Math.PI - 0.2);
-      ctx.stroke();
-    }
+    ctx.beginPath();
+    if (mode === 'panic') ctx.arc(0, -s * 1.1, s * 0.12, 0, Math.PI * 2);
+    else ctx.arc(0, -s * 1.16, s * 0.15, 0.2, Math.PI - 0.2);
+    ctx.stroke();
 
     // Carrot nose.
     ctx.fillStyle = '#f97316';
@@ -626,71 +732,173 @@
     ctx.closePath();
     ctx.fill();
 
-    // Top hat with festive band.
+    // Top hat (optionally tilted crooked after the pinsetter gag!).
+    ctx.save();
+    if (crookedHat) {
+      ctx.translate(s * 0.14, -s * 1.72);
+      ctx.rotate(0.45);
+      ctx.translate(0, s * 1.72);
+    }
     ctx.fillStyle = '#1e293b';
     ctx.fillRect(-s * 0.42, -s * 1.72, s * 0.84, s * 0.18);
     ctx.fillRect(-s * 0.26, -s * 2.15, s * 0.52, s * 0.45);
     ctx.fillStyle = SCARF_COLORS[id % SCARF_COLORS.length];
     ctx.fillRect(-s * 0.26, -s * 1.82, s * 0.52, s * 0.1);
+    ctx.restore();
+
+    // Mini cheeky protest sign held up by a snowman while you aim!
+    if (signText) {
+      ctx.font = '700 8px system-ui, sans-serif';
+      const sw = Math.max(46, ctx.measureText(signText).width + 8);
+      ctx.fillStyle = '#fefce8';
+      ctx.strokeStyle = '#92400e';
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(s * 1.05 - sw / 2, -s * 2.85, sw, 14);
+      ctx.strokeRect(s * 1.05 - sw / 2, -s * 2.85, sw, 14);
+      ctx.strokeStyle = '#78350f';
+      ctx.beginPath();
+      ctx.moveTo(s * 1.05, -s * 1.1);
+      ctx.lineTo(s * 1.05, -s * 1.45);
+      ctx.stroke();
+      ctx.fillStyle = '#7c2d12';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(signText, s * 1.05, -s * 2.85 + 7.5);
+    }
 
     ctx.restore();
   }
 
-  function drawPenguin(x, y, dir, spun) {
+  function drawFrog(x, y, dir, hop, boing) {
     ctx.save();
-    ctx.translate(x, y);
-    if (spun) ctx.rotate(spun * 8);
+    ctx.translate(x, y - hop - boing * 45);
+    if (boing > 0) ctx.rotate(boing * 10);
     ctx.scale(dir, 1);
-
-    // Shadow.
     ctx.fillStyle = 'rgba(15, 35, 64, 0.16)';
     ctx.beginPath();
-    ctx.ellipse(0, 6, 15, 5, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 7 + hop * 0.4, 12, 4, 0, 0, Math.PI * 2);
     ctx.fill();
-
-    // Belly-sliding body.
-    ctx.fillStyle = '#1e293b';
+    ctx.fillStyle = '#16a34a';
     ctx.beginPath();
-    ctx.ellipse(0, 0, 14, 8, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, 11, 7, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#f8fafc';
+    ctx.fillStyle = '#86efac';
     ctx.beginPath();
-    ctx.ellipse(2, 2, 9, 5, 0, 0, Math.PI * 2);
+    ctx.ellipse(1, 2, 7, 4, 0, 0, Math.PI * 2);
     ctx.fill();
-
-    // Head & scarf.
-    ctx.fillStyle = '#1e293b';
-    ctx.beginPath();
-    ctx.arc(10, -4, 6.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#dc2626';
-    ctx.fillRect(4, -2, 8, 3);
+    // Big frog eyes.
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.arc(12, -5.5, 1.8, 0, Math.PI * 2);
+    ctx.arc(5, -6, 3.2, 0, Math.PI * 2);
+    ctx.arc(-1, -6, 3.2, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#0f172a';
     ctx.beginPath();
-    ctx.arc(12.6, -5.5, 0.9, 0, Math.PI * 2);
+    ctx.arc(5.8, -6, 1.4, 0, Math.PI * 2);
+    ctx.arc(-0.2, -6, 1.4, 0, Math.PI * 2);
     ctx.fill();
-
-    // Beak.
-    ctx.fillStyle = '#f59e0b';
+    // Iconic 1999 red Santa hat!
+    ctx.fillStyle = '#dc2626';
     ctx.beginPath();
-    ctx.moveTo(15, -4);
-    ctx.lineTo(21, -2.5);
-    ctx.lineTo(15, -1);
+    ctx.moveTo(-6, -8);
+    ctx.lineTo(6, -8);
+    ctx.lineTo(-3, -19);
     ctx.closePath();
     ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(-7, -9.5, 14, 3);
+    ctx.beginPath();
+    ctx.arc(-3, -19, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
 
+  function drawBunny(x, y, dir, hop, boing) {
+    ctx.save();
+    ctx.translate(x, y - hop - boing * 48);
+    if (boing > 0) ctx.rotate(boing * 9);
+    ctx.scale(dir, 1);
+    ctx.fillStyle = 'rgba(15, 35, 64, 0.14)';
+    ctx.beginPath();
+    ctx.ellipse(0, 7 + hop * 0.4, 12, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Fluffy white body + cotton tail.
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(-10, 1, 4, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, 10, 7, 0, 0, Math.PI * 2);
+    ctx.arc(8, -4, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Tall bunny ears.
+    ctx.beginPath();
+    ctx.ellipse(6, -13, 2.4, 6.5, -0.15, 0, Math.PI * 2);
+    ctx.ellipse(10, -13, 2.4, 6.5, 0.15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#fda4af';
+    ctx.beginPath();
+    ctx.ellipse(6, -13, 1.1, 4, -0.15, 0, Math.PI * 2);
+    ctx.ellipse(10, -13, 1.1, 4, 0.15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.arc(10.5, -5, 1.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawReindeer(x, y, side, bonked) {
+    ctx.save();
+    ctx.translate(x, y);
+    // Face inward toward the lane.
+    ctx.scale(side === 'left' ? 1 : -1, 1);
+    if (bonked > 0) ctx.rotate(-Math.sin(Math.min(1, bonked * 2) * Math.PI) * 0.35);
+
+    // Body + neck peeking from side.
+    ctx.fillStyle = '#78350f';
+    ctx.beginPath();
+    ctx.ellipse(-8, 6, 15, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(0, -12, 8, 16);
+
+    // Festive scarf.
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(-1, -4, 10, 4);
+
+    // Head.
+    ctx.fillStyle = '#92400e';
+    ctx.beginPath();
+    ctx.ellipse(7, -14, 9, 6.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Antlers.
+    ctx.strokeStyle = '#451a03';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(3, -19); ctx.lineTo(0, -31); ctx.moveTo(1, -26); ctx.lineTo(-4, -29);
+    ctx.moveTo(7, -19); ctx.lineTo(10, -31); ctx.moveTo(9, -26); ctx.lineTo(14, -29);
+    ctx.stroke();
+
+    // Eye & glowing red nose!
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.arc(8, -15, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = bonked > 0 ? '#facc15' : '#ef4444';
+    ctx.beginPath();
+    ctx.arc(16, -13, bonked > 0 ? 4.2 : 3, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
   }
 
   function drawSpeechBubble(x, y, text) {
     ctx.save();
-    ctx.font = '700 12px system-ui, sans-serif';
+    ctx.font = '700 11.5px system-ui, sans-serif';
     const tw = ctx.measureText(text).width;
-    const bw = tw + 16, bh = 24;
+    const bw = tw + 16, bh = 23;
     const bx = Math.max(8, Math.min(W - bw - 8, x - bw / 2));
     const by = Math.max(8, y - bh);
     ctx.fillStyle = '#ffffff';
@@ -727,12 +935,29 @@
     ctx.restore();
   }
 
+  function drawPinsetter(progress) {
+    // Drops down across pin deck and rises back up (0..1).
+    const drop = Math.sin(progress * Math.PI);
+    const barY = laneY(1.02) + drop * (laneY(0.56) - laneY(1.02));
+    const left = laneX(L.GUTTER_X, 0.75) - 6;
+    const right = laneX(1 - L.GUTTER_X, 0.75) + 6;
+    ctx.save();
+    ctx.fillStyle = '#dc2626';
+    ctx.strokeStyle = '#7f1d1d';
+    ctx.lineWidth = 2;
+    ctx.fillRect(left, barY - 12, right - left, 14);
+    ctx.strokeRect(left, barY - 12, right - left, 14);
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(left + 8, barY - 7, right - left - 16, 4);
+    ctx.restore();
+  }
+
   function draw(now, dtSec) {
     ctx.clearRect(0, 0, W, H);
-    drawLane();
+    drawLane(now);
 
-    // Update & draw ambient snowflakes.
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+    // Ambient snowflakes.
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
     for (const f of flakes) {
       if (!reducedMotion) {
         f.y = (f.y + f.sp * dtSec) % H;
@@ -743,51 +968,59 @@
       ctx.fill();
     }
 
-    // Move live sliding penguin while aiming/curving.
-    if (liveCritter && (phase === 'aim' || phase === 'spin')) {
-      const next = L.advanceCritter(liveCritter.x, liveCritter.dir, dtSec);
-      liveCritter.x = next.x;
-      liveCritter.dir = next.dir;
+    // Move live hopping frog/bunny while aiming.
+    if (liveCritter && phase === 'aim') {
+      liveCritter = L.advanceCritter(liveCritter, dtSec);
     }
 
-    // Current ball progress during flight (clamp >= 0 in case rAF `now` precedes performance.now()).
+    // Compute current sweeping aim when in 'aim' phase.
+    const aimElapsed = Math.max(0, now - phaseT);
+    const curAim = phase === 'aim' ? L.aimFromSweep(L.sweep(aimElapsed, AIM_PERIOD)) : null;
+    drawAimArrows(curAim);
+
+    // Ball progress during flight (clamped >= 0 in case rAF timestamp precedes performance.now()).
     const tFlight = flight ? Math.max(0, Math.min(1, (now - flight.start) / ROLL_MS)) : 0;
+    const settleProgress = flight && now - flight.start > ROLL_MS
+      ? Math.min(1, (now - flight.start - ROLL_MS) / SETTLE_MS)
+      : 0;
     let ballPos = null;
     if (flight) {
       const path = flight.result.path;
       const idx = Math.max(0, Math.min(path.length - 1, Math.floor(tFlight * (path.length - 1))));
       ballPos = path[idx];
 
-      // Trigger synced audio & snow bursts right as the ball reaches impacts.
       if (ballPos.gutter && !flight.playedGutter) {
         flight.playedGutter = true;
         sfxGutter();
       }
+      if (flight.result.dodgedPin && !flight.playedDodge && tFlight >= flight.result.dodgedPin.at) {
+        flight.playedDodge = true;
+        sfxBoing();
+      }
       if (flight.result.critterHit && !flight.playedCritter && tFlight >= flight.result.critterHitAt) {
         flight.playedCritter = true;
-        sfxSquawk();
+        const c = flight.result.critter;
+        if (c && c.type === 'reindeer') sfxReindeer();
+        else sfxBoing();
         const cp = flight.result.critterPath[idx];
-        spawnBurst(laneX(cp.x), laneY(L.CRITTER_Y), 10, false);
+        spawnBurst(laneX(cp.x, L.CRITTER_Y), laneY(L.CRITTER_Y), 10, false);
       }
       for (const imp of flight.result.impacts) {
         if (tFlight >= imp.t && !flight.playedImpacts.has(imp.id)) {
           flight.playedImpacts.add(imp.id);
           if (flight.playedImpacts.size <= 4) sfxPinHit(flight.playedImpacts.size);
-          spawnBurst(laneX(imp.x), laneY(imp.y), 7, false);
+          spawnBurst(laneX(imp.x, imp.y), laneY(imp.y), 7, false);
         }
       }
-    }
 
-    // Draw curved snow track behind rolling ball.
-    if (flight) {
-      const path = flight.result.path;
-      const maxIdx = Math.max(0, Math.min(path.length - 1, Math.floor(tFlight * (path.length - 1))));
-      ctx.strokeStyle = 'rgba(147, 197, 253, 0.55)';
-      ctx.lineWidth = 10;
+      // Draw crisp snow track along the tapered lane.
+      ctx.strokeStyle = 'rgba(147, 197, 253, 0.5)';
+      ctx.lineWidth = 8;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      for (let i = 0; i <= maxIdx; i++) {
-        const px = laneX(path[i].x), py = laneY(path[i].y);
+      for (let i = 0; i <= idx; i++) {
+        const px = laneX(path[i].x, path[i].y);
+        const py = laneY(path[i].y);
         if (i === 0) ctx.moveTo(px, py);
         else ctx.lineTo(px, py);
       }
@@ -796,115 +1029,127 @@
 
     // Draw pins (back-to-front painter's order).
     const impactMap = new Map();
-    if (flight) {
-      for (const imp of flight.result.impacts) impactMap.set(imp.id, imp);
-    }
-    const pinsToDraw = (flight ? flight.prePins : game.pins).slice().sort((a, b) => b.y - a.y);
-    const waveId = ((Math.floor(now / 1200)) % 10) + 1;
+    if (flight) for (const imp of flight.result.impacts) impactMap.set(imp.id, imp);
+    const showFreshRack = flight && flight.result.rackReset && settleProgress > 0.5;
+    const pinsToDraw = (showFreshRack ? game.pins : (flight ? flight.prePins : game.pins))
+      .slice()
+      .sort((a, b) => b.y - a.y);
+
+    const dancing = now < danceUntil;
+    const signPinId = phase === 'aim' ? ((game.frame * 3) % 10) + 1 : null;
+    const signText = PROTEST_SIGNS[game.frame % PROTEST_SIGNS.length];
+
     for (const p of pinsToDraw) {
       if (!p.standing) continue;
-      const imp = impactMap.get(p.id);
-      const scale = 10.5 - (p.y - 0.64) * 3;
+      const imp = !showFreshRack ? impactMap.get(p.id) : null;
+      const s = 11.2 * depthScale(p.y);
       if (imp && tFlight >= imp.t) {
         const dt = Math.max(0, (now - flight.start - imp.t * ROLL_MS) / 1000);
         const travel = Math.min(dt, 0.65);
-        const px = laneX(imp.x + imp.vx * travel * 0.42);
-        const py = laneY(imp.y + imp.vy * travel * 0.42);
-        const alpha = Math.max(0, 1 - dt * 1.65);
+        const nx = imp.x + imp.vx * travel * 0.42;
+        const ny = imp.y + imp.vy * travel * 0.42;
+        const alpha = Math.max(0, 1 - dt * 1.7);
         if (alpha > 0.02) {
-          const rot = (imp.vx >= 0 ? 1 : -1) * dt * 11;
-          drawSnowman(px, py, scale, p.id, 'tumbling', rot, alpha);
+          drawSnowman(laneX(nx, ny), laneY(ny), s, p.id, 'tumbling', {
+            angle: (imp.vx >= 0 ? 1 : -1) * dt * 11,
+            alpha,
+          });
         }
       } else {
-        const bob = reducedMotion ? 0 : Math.sin(now * 0.005 + p.id * 1.1) * 1.3;
-        let mode = p.id === waveId && phase === 'aim' ? 'wave' : 'idle';
-        if (ballPos && !ballPos.gutter && ballPos.y > 0.25 && Math.abs(ballPos.x - p.x) < 0.2) {
+        // Cheeky 1999 headpin sidestep animation!
+        let xOff = 0;
+        if (!showFreshRack && flight && flight.result.dodgedPin && flight.result.dodgedPin.id === p.id) {
+          const d = flight.result.dodgedPin;
+          if (tFlight >= d.at) {
+            const u = Math.min(1, (tFlight - d.at) / 0.14);
+            xOff = d.dir * 0.13 * Math.sin(u * Math.PI * 0.5);
+          }
+        }
+        const bob = reducedMotion
+          ? 0
+          : (dancing ? Math.abs(Math.sin(now * 0.014 + p.id)) * -5 : Math.sin(now * 0.005 + p.id * 1.1) * 1.2);
+        const sway = dancing && !reducedMotion ? Math.sin(now * 0.014 + p.id) * 0.14 : 0;
+        let mode = dancing ? 'dance' : 'idle';
+        if (!showFreshRack && ballPos && !ballPos.gutter && ballPos.y > 0.22 && Math.abs(ballPos.x - p.x) < 0.22) {
           mode = 'panic';
         }
-        drawSnowman(laneX(p.x), laneY(p.y) + bob, scale, p.id, mode);
+        const showSign = !showFreshRack && !dancing && p.id === signPinId && phase === 'aim';
+        drawSnowman(laneX(p.x + xOff, p.y), laneY(p.y) + bob, s, p.id, mode, {
+          angle: sway,
+          signText: showSign ? signText : null,
+          crookedHat: p.id === hatGagPin,
+        });
+        if (!showFreshRack && flight && flight.result.dodgedPin && flight.result.dodgedPin.id === p.id && tFlight >= flight.result.dodgedPin.at) {
+          drawSpeechBubble(laneX(p.x + xOff, p.y), laneY(p.y) - 26, 'NOPE!');
+        }
       }
     }
 
-    // Draw sliding penguin if active.
-    if (flight && flight.result.critterPath) {
-      const cp = flight.result.critterPath;
-      const idx = Math.max(0, Math.min(cp.length - 1, Math.floor(tFlight * (cp.length - 1))));
-      const spun = flight.result.critterHit && tFlight >= flight.result.critterHitAt
+    // Animated mechanical pinsetter bar sweeping between frames.
+    if (flight && flight.result.rackReset && settleProgress > 0 && settleProgress < 1) {
+      drawPinsetter(settleProgress);
+    }
+
+    // Draw classic 1999 lane visitors (Santa-hat frog, bunny, or side reindeer).
+    const activeCritter = flight ? flight.result.critter : (phase === 'aim' ? liveCritter : null);
+    if (activeCritter) {
+      const idx = flight && flight.result.critterPath
+        ? Math.max(0, Math.min(flight.result.critterPath.length - 1, Math.floor(tFlight * (flight.result.critterPath.length - 1))))
+        : 0;
+      const cx = flight && flight.result.critterPath ? flight.result.critterPath[idx].x : activeCritter.x;
+      const cdir = flight && flight.result.critterPath ? flight.result.critterPath[idx].dir : activeCritter.dir;
+      const hitSec = flight && flight.result.critterHit && tFlight >= flight.result.critterHitAt
         ? Math.max(0, (now - flight.start - flight.result.critterHitAt * ROLL_MS) / 1000)
         : 0;
-      const px = laneX(cp[idx].x) + (spun > 0 ? (cp[idx].dir * -spun * 30) : 0);
-      const py = laneY(L.CRITTER_Y) - (spun > 0 ? spun * 18 : 0);
-      drawPenguin(px, py, cp[idx].dir, spun);
-      if (spun > 0 && spun < 0.8) drawSpeechBubble(px, py - 14, 'Squawk!');
-    } else if (liveCritter && (phase === 'aim' || phase === 'spin')) {
-      drawPenguin(laneX(liveCritter.x), laneY(L.CRITTER_Y), liveCritter.dir, 0);
-    }
+      const px = activeCritter.type === 'reindeer'
+        ? (activeCritter.side === 'left' ? laneX(0, L.CRITTER_Y) - 6 : laneX(1, L.CRITTER_Y) + 6)
+        : laneX(cx, L.CRITTER_Y);
+      const py = laneY(L.CRITTER_Y);
+      const hop = reducedMotion ? 0 : Math.abs(Math.sin(now * 0.01)) * 7;
 
-    // Aim & Spin trajectory preview + snowball at foul line.
-    if (phase === 'aim' || phase === 'spin') {
-      const phaseElapsed = Math.max(0, now - phaseT);
-      const curAim = phase === 'aim' ? 0.06 + 0.88 * L.sweep(phaseElapsed, AIM_PERIOD) : aim;
-      const curSpin = phase === 'spin' ? L.sweepSigned(phaseElapsed, SPIN_PERIOD) : 0;
-      const inGutter = curAim < L.GUTTER_X || curAim > 1 - L.GUTTER_X;
-
-      if (phase === 'aim') {
-        ctx.strokeStyle = inGutter ? 'rgba(220, 38, 38, 0.5)' : 'rgba(3, 105, 161, 0.35)';
-        ctx.lineWidth = 2;
-        ctx.setLineDash([6, 6]);
-        ctx.beginPath();
-        ctx.moveTo(laneX(curAim), laneY(0));
-        ctx.lineTo(laneX(curAim), laneY(0.92));
-        ctx.stroke();
-        ctx.setLineDash([]);
+      if (activeCritter.type === 'frog') {
+        drawFrog(px, py, cdir, hop, hitSec);
+        if (hitSec > 0 && hitSec < 0.85) drawSpeechBubble(px, py - 24, 'BOING! RIBBIT!');
+      } else if (activeCritter.type === 'bunny') {
+        drawBunny(px, py, cdir, hop * 1.2, hitSec);
+        if (hitSec > 0 && hitSec < 0.85) drawSpeechBubble(px, py - 24, 'HOP! WHEEE!');
       } else {
-        // Live curved path preview using the exact same physics formula!
-        const preview = L.simulateRoll([], curAim, curSpin);
-        ctx.fillStyle = 'rgba(3, 105, 161, 0.55)';
-        for (let i = 4; i < preview.path.length; i += 4) {
-          const pt = preview.path[i];
-          ctx.fillStyle = pt.gutter ? 'rgba(220, 38, 38, 0.55)' : 'rgba(3, 105, 161, 0.5)';
-          ctx.beginPath();
-          ctx.arc(laneX(pt.x), laneY(pt.y), 2.8, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        // Horizontal Curve / Spin meter below the foul line.
-        const barW = 190, barH = 12, barX = (W - barW) / 2, barY = H - 24;
-        ctx.fillStyle = '#d6e4f5';
-        ctx.beginPath();
-        ctx.roundRect(barX, barY, barW, barH, 6);
-        ctx.fill();
-        // Center straight tick.
-        ctx.fillStyle = '#90b8df';
-        ctx.fillRect(W / 2 - 1, barY - 3, 2, barH + 6);
-        // Active spin fill from center.
-        const markerX = W / 2 + curSpin * (barW / 2 - 6);
-        ctx.fillStyle = '#0369a1';
-        ctx.beginPath();
-        ctx.arc(markerX, barY + barH / 2, 7, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#53698a';
-        ctx.font = '600 10px system-ui, sans-serif';
-        ctx.textAlign = 'right';
-        ctx.fillText('← Curve', barX - 8, barY + 9);
-        ctx.textAlign = 'left';
-        ctx.fillText('Curve →', barX + barW + 8, barY + 9);
+        drawReindeer(px, py, activeCritter.side, hitSec);
+        if (hitSec > 0 && hitSec < 1.1) drawSpeechBubble(px, py - 34, 'HEY! MY ANTLERS!');
       }
-
-      // Aim chevron + snowball.
-      ctx.fillStyle = inGutter ? '#dc2626' : '#0369a1';
-      ctx.beginPath();
-      ctx.moveTo(laneX(curAim), laneY(0) - 8);
-      ctx.lineTo(laneX(curAim) - 8, laneY(0) + 4);
-      ctx.lineTo(laneX(curAim) + 8, laneY(0) + 4);
-      ctx.closePath();
-      ctx.fill();
-      drawSnowball(laneX(curAim), laneY(0) + 22, 13);
     }
 
-    // Rolling snowball.
+    // Impatient snowman nagging if player waits > 4.5s without bowling (classic 1999 touch!).
+    if (phase === 'aim' && aimElapsed > 4500 && !quip) {
+      const standing = game.pins.filter(p => p.standing);
+      if (standing.length) {
+        const speaker = standing[0];
+        drawSpeechBubble(
+          laneX(speaker.x, speaker.y),
+          laneY(speaker.y) - 30,
+          IMPATIENT_QUIPS[Math.floor(aimElapsed / 3500) % IMPATIENT_QUIPS.length]
+        );
+      }
+    }
+
+    // Aim snowball at foul line.
+    if (phase === 'aim' && curAim !== null) {
+      const inGutter = curAim < L.GUTTER_X || curAim > 1 - L.GUTTER_X;
+      ctx.strokeStyle = inGutter ? 'rgba(220, 38, 38, 0.45)' : 'rgba(3, 105, 161, 0.28)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.moveTo(laneX(curAim, 0), laneY(0));
+      ctx.lineTo(laneX(curAim, 0.92), laneY(0.92));
+      ctx.stroke();
+      ctx.setLineDash([]);
+      drawSnowball(laneX(curAim, 0), laneY(0) + 22, 14);
+    }
+
+    // Rolling snowball with perspective scaling.
     if (flight && ballPos) {
-      const r = Math.max(7.5, 13 - 4.5 * Math.min(1, ballPos.y));
-      drawSnowball(laneX(ballPos.x), laneY(ballPos.y), r);
+      const r = Math.max(7.5, 14 * depthScale(Math.min(1, ballPos.y)));
+      drawSnowball(laneX(ballPos.x, ballPos.y), laneY(ballPos.y), r);
     }
 
     // Snow burst particles.
@@ -932,13 +1177,13 @@
     // Event callout banner.
     if (banner && now < banner.until) {
       ctx.save();
-      ctx.font = '800 30px system-ui, sans-serif';
+      ctx.font = '800 28px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.lineWidth = 5;
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
-      ctx.strokeText(banner.text, W / 2, H * 0.44);
+      ctx.strokeText(banner.text, W / 2, H * 0.45);
       ctx.fillStyle = banner.color;
-      ctx.fillText(banner.text, W / 2, H * 0.44);
+      ctx.fillText(banner.text, W / 2, H * 0.45);
       ctx.restore();
     }
   }
@@ -970,7 +1215,6 @@
       return;
     }
     if (e.code === 'Space' || e.code === 'Enter') {
-      // Let keyboard users activate links or the mute button normally with Enter.
       if (e.code === 'Enter' && e.target && e.target.closest('a, #mute')) return;
       e.preventDefault();
       tap();

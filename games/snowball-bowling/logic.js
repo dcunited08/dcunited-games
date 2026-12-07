@@ -1,20 +1,24 @@
 // Snowball Bowling rules and 2D pin physics, kept free of DOM and canvas so
-// they can be unit tested. Loaded as a plain <script> in the browser (exposes
-// window.SnowballLogic, which works from file://) and via require() in Node.
+// they can be unit tested. Modeled directly after classic 1999 1-tap arcade
+// holiday bowling: 10 frames, classic 1-2-3-4 triangle, sweeping arrow bar,
+// hopping frog/bunny and side-of-lane reindeer visitors, and rare cheeky pin
+// sidesteps.
 //
 // Coordinates: the lane is a unit square. x runs 0..1 left to right, y runs
-// from 0 (the foul line) to 1 (the back snowbank).
+// from 0 (the foul line) to 1 (the back wall).
 (function (root) {
   const FRAMES = 10;
+  const ARROW_COUNT = 9;
   const BALL_R = 0.044;
   const PIN_R = 0.030;
   const GUTTER_X = 0.11;
-  const HOOK_ACCEL = 0.44;
   const BALL_SPEED = 1.05;
-  const CRITTER_Y = 0.38;
-  const CRITTER_R = 0.045;
-  const CRITTER_SPEED = 0.42;
-  const CRITTER_CHANCE = 0.35;
+  const CRITTER_Y = 0.40;
+  const CRITTER_R = 0.046;
+  const CRITTER_SPEED = 0.40;
+  const CRITTER_CHANCE = 0.50;
+  const DODGE_CHANCE = 0.12;
+  const DODGE_T = 0.45;
   const STEPS = 60;
   const DT = 1 / STEPS;
   const BEST_KEY = 'dcunited-games.snowball-bowling.best';
@@ -47,41 +51,45 @@
     return pins;
   }
 
-  // Triangle wave 0 -> 1 -> 0.
+  // Triangle wave 0 -> 1 -> 0 for the sweeping aim arrow.
   function sweep(t, periodMs) {
     const p = (((t / periodMs) % 2) + 2) % 2;
     return p <= 1 ? p : 2 - p;
   }
 
-  // Signed triangle wave -1 -> 1 -> -1, used for the curve/spin meter.
-  function sweepSigned(t, periodMs) {
-    return sweep(t, periodMs) * 2 - 1;
+  // Maps sweep [0, 1] across both gutters (0.04..0.96) and the icy lane.
+  function aimFromSweep(s) {
+    return 0.04 + 0.92 * Math.max(0, Math.min(1, s));
   }
 
-  function advanceCritter(x, dir, dt) {
-    const minX = GUTTER_X + 0.04;
+  function advanceCritter(critter, dt) {
+    if (critter.type === 'reindeer') return { ...critter };
+    const minX = GUTTER_X + 0.05;
     const maxX = 1 - minX;
-    let nx = x + dir * CRITTER_SPEED * dt;
-    let ndir = dir;
+    let nx = critter.x + critter.dir * CRITTER_SPEED * dt;
+    let ndir = critter.dir;
     if (nx < minX) { nx = minX + (minX - nx); ndir = 1; }
     else if (nx > maxX) { nx = maxX - (nx - maxX); ndir = -1; }
-    return { x: nx, dir: ndir };
+    return { ...critter, x: nx, dir: ndir };
   }
 
-  // Deterministic 2D physics simulation for a single snowball throw.
-  // `aim` is lane x (0..1), `spin` is hook (-1 left .. +1 right).
-  function simulateRoll(initialPins, aim, spin, critter = null) {
+  // Deterministic 2D physics simulation for a single 1-tap straight throw.
+  function simulateRoll(initialPins, aim, opts = {}) {
+    const critter = opts.critter || null;
+    const dodgePinId = opts.dodgePinId || null;
+    const dodgeDir = opts.dodgeDir || 1;
     const pins = initialPins.map(p => ({ ...p, vx: 0, vy: 0, fallenAt: null, hitX: p.x, hitY: p.y }));
-    const clampedSpin = Math.max(-1, Math.min(1, spin));
+    const dodgedTarget = dodgePinId ? pins.find(p => p.id === dodgePinId && p.standing) : null;
+    const dodgedPin = dodgedTarget ? { id: dodgedTarget.id, dir: dodgeDir, at: DODGE_T } : null;
+
     let bx = aim, by = 0, bvx = 0;
-    let gutter = bx < GUTTER_X || bx > 1 - GUTTER_X;
+    const gutter = bx < GUTTER_X || bx > 1 - GUTTER_X;
     if (gutter) bx = bx < 0.5 ? GUTTER_X * 0.5 : 1 - GUTTER_X * 0.5;
 
-    let cx = critter ? critter.x : 0;
-    let cdir = critter ? critter.dir : 1;
+    let curCritter = critter ? { ...critter } : null;
     let critterHit = false;
     let critterHitAt = null;
-    const critterPath = critter ? [{ x: cx, dir: cdir }] : null;
+    const critterPath = curCritter ? [{ x: curCritter.x, dir: curCritter.dir }] : null;
 
     const path = [{ x: bx, y: by, gutter }];
     const hitDist = BALL_R + PIN_R;
@@ -89,41 +97,39 @@
 
     for (let s = 1; s <= STEPS; s++) {
       const t = s / STEPS;
-      if (critter) {
-        if (!critterHit) {
-          const next = advanceCritter(cx, cdir, DT);
-          cx = next.x;
-          cdir = next.dir;
-        }
-        critterPath.push({ x: cx, dir: cdir });
+
+      // Advance hopping frog/bunny (reindeer stays peeking from the side).
+      if (curCritter) {
+        if (!critterHit) curCritter = advanceCritter(curCritter, DT);
+        critterPath.push({ x: curCritter.x, dir: curCritter.dir });
       }
 
-      if (!gutter) {
-        bvx += clampedSpin * HOOK_ACCEL * DT * (0.4 + 1.2 * t);
-        bx += bvx * DT;
-        by += BALL_SPEED * DT;
-        if (bx < GUTTER_X || bx > 1 - GUTTER_X) {
-          gutter = true;
-          bx = bx < 0.5 ? GUTTER_X * 0.5 : 1 - GUTTER_X * 0.5;
-          bvx = 0;
-        }
-      } else {
-        by += BALL_SPEED * DT;
-      }
+      // Advance snowball straight down the lane (or along the gutter).
+      if (!gutter) bx += bvx * DT;
+      by += BALL_SPEED * DT;
 
-      // Optional sliding penguin distraction mid-lane.
-      if (!gutter && critter && !critterHit && Math.hypot(bx - cx, by - CRITTER_Y) < BALL_R + CRITTER_R) {
-        critterHit = true;
-        critterHitAt = t;
-        bvx += (bx >= cx ? 1 : -1) * 0.28;
+      // Classic 1999 critter Easter eggs:
+      // - Frog/bunny hopping across lane: bonk pops them up harmlessly without hurting score.
+      // - Reindeer peeking from the side: extreme gutterball on its side pops out and bonks snow on it!
+      if (curCritter && !critterHit) {
+        if (curCritter.type === 'reindeer') {
+          const sameSide = curCritter.side === 'left' ? aim < 0.08 : aim > 0.92;
+          if (gutter && sameSide && by >= CRITTER_Y) {
+            critterHit = true;
+            critterHitAt = t;
+          }
+        } else if (!gutter && Math.hypot(bx - curCritter.x, by - CRITTER_Y) < BALL_R + CRITTER_R) {
+          critterHit = true;
+          critterHitAt = t;
+        }
       }
 
       path.push({ x: bx, y: by, gutter });
 
-      // Ball-to-pin collisions.
+      // Ball-to-pin collisions (skip dodged pin — it cheekily hops out of the way!).
       if (!gutter) {
         for (const p of pins) {
-          if (!p.standing) continue;
+          if (!p.standing || (dodgedPin && p.id === dodgedPin.id)) continue;
           const dx = p.x - bx, dy = p.y - by;
           const dist = Math.hypot(dx, dy);
           if (dist < hitDist) {
@@ -153,7 +159,7 @@
         const speed = Math.hypot(a.vx, a.vy);
         if (speed < 0.18) continue;
         for (const b of pins) {
-          if (!b.standing) continue;
+          if (!b.standing || (dodgedPin && b.id === dodgedPin.id)) continue;
           const dx = b.x - a.x, dy = b.y - a.y;
           const dist = Math.hypot(dx, dy);
           if (dist < pinHitDist) {
@@ -175,7 +181,7 @@
     const knocked = pins.filter(p => p.fallenAt !== null);
     const fallen = knocked.map(p => p.id);
     const impacts = knocked.map(p => ({ id: p.id, t: p.fallenAt, x: p.hitX, y: p.hitY, vx: p.vx, vy: p.vy }));
-    return { fallen, impacts, path, gutter, critterHit, critterHitAt, critterPath };
+    return { fallen, impacts, path, gutter, critterHit, critterHitAt, critterPath, dodgedPin };
   }
 
   // A split occurs on roll 1 when the headpin is down and >=2 non-adjacent pin clusters remain.
@@ -263,12 +269,20 @@
     return { frames, total };
   }
 
+  // Spawns one of the three classic 1999 visitors (Santa-hat frog, bunny, reindeer) on frames 2+.
   function planCritter(game) {
     const chance = nextRandom(game);
+    const kind = nextRandom(game);
     const side = nextRandom(game);
     if (game.frame >= 2 && game.rollInFrame === 1 && chance < CRITTER_CHANCE) {
       const fromLeft = side < 0.5;
-      game.critter = { x: fromLeft ? GUTTER_X + 0.05 : 1 - GUTTER_X - 0.05, dir: fromLeft ? 1 : -1 };
+      if (kind < 0.36) {
+        game.critter = { type: 'frog', x: fromLeft ? GUTTER_X + 0.06 : 1 - GUTTER_X - 0.06, dir: fromLeft ? 1 : -1 };
+      } else if (kind < 0.72) {
+        game.critter = { type: 'bunny', x: fromLeft ? GUTTER_X + 0.06 : 1 - GUTTER_X - 0.06, dir: fromLeft ? 1 : -1 };
+      } else {
+        game.critter = { type: 'reindeer', side: fromLeft ? 'left' : 'right', x: fromLeft ? 0.06 : 0.94, dir: fromLeft ? 1 : -1 };
+      }
     } else {
       game.critter = null;
     }
@@ -287,12 +301,24 @@
     };
   }
 
-  function roll(game, aim, spin = 0, critterOverride = undefined) {
+  function roll(game, aim, opts = {}) {
     if (game.over) return null;
     const prevFrame = game.frame;
     const prevRollInFrame = game.rollInFrame;
-    const critter = critterOverride !== undefined ? critterOverride : game.critter;
-    const sim = simulateRoll(game.pins, aim, spin, critter);
+    const critter = opts.critter !== undefined ? opts.critter : game.critter;
+
+    // Rare cheeky 1999 sidestep gag: headpin hops aside on a center shot in frames 3+.
+    const dodgeRoll = nextRandom(game);
+    const dodgeSide = nextRandom(game);
+    const headpinStanding = game.pins[0] && game.pins[0].standing;
+    const organicDodge = prevFrame >= 3 && prevRollInFrame === 1 && headpinStanding && Math.abs(aim - 0.5) < 0.06 && dodgeRoll < DODGE_CHANCE;
+    const doDodge = opts.dodge !== undefined ? (opts.dodge && headpinStanding) : organicDodge;
+
+    const sim = simulateRoll(game.pins, aim, {
+      critter,
+      dodgePinId: doDodge ? 1 : null,
+      dodgeDir: dodgeSide < 0.5 ? -1 : 1,
+    });
     const fallenSet = new Set(sim.fallen);
     for (const p of game.pins) {
       if (fallenSet.has(p.id)) p.standing = false;
@@ -316,7 +342,8 @@
       event = game.strikeStreak >= 3 ? 'turkey' : game.strikeStreak === 2 ? 'double' : 'strike';
     } else {
       game.strikeStreak = 0;
-      if (sim.gutter) event = 'gutter';
+      if (sim.dodgedPin) event = 'dodge';
+      else if (sim.gutter) event = 'gutter';
       else if (pinsDown === 0) event = 'miss';
       else if (isSpare) event = 'spare';
       else if (prevRollInFrame === 1 && isSplit(game.pins)) event = 'split';
@@ -363,6 +390,7 @@
     const scoring = scoreFrames(game.rolls);
     return {
       ...sim,
+      critter,
       pinsDown,
       event,
       strikeStreak: game.strikeStreak,
@@ -384,9 +412,9 @@
   }
 
   const api = {
-    FRAMES, BALL_R, PIN_R, GUTTER_X, HOOK_ACCEL, BALL_SPEED,
-    CRITTER_Y, CRITTER_R, CRITTER_SPEED, STEPS, BEST_KEY,
-    nextRandom, layoutPins, sweep, sweepSigned, advanceCritter,
+    FRAMES, ARROW_COUNT, BALL_R, PIN_R, GUTTER_X, BALL_SPEED,
+    CRITTER_Y, CRITTER_R, CRITTER_SPEED, DODGE_T, STEPS, BEST_KEY,
+    nextRandom, layoutPins, sweep, aimFromSweep, advanceCritter,
     simulateRoll, isSplit, scoreFrames, planCritter, createGame, roll,
     parseBest, updateBest,
   };
