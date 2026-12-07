@@ -74,6 +74,36 @@
   #start:hover, #action:hover { background: var(--accent-hover); }
   #action { width: min(100%, 480px); font-size: 18px; }
   .help { color: var(--muted); font-size: 13px; margin: 0; text-align: center; }
+  .card {
+    width: min(100%, 480px);
+    display: grid;
+    grid-template-columns: repeat(9, 1fr) 1.5fr;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    overflow: hidden;
+    background: var(--panel);
+    font-variant-numeric: tabular-nums;
+  }
+  .fr { border-left: 1px solid var(--line); text-align: center; min-width: 0; }
+  .fr:first-child { border-left: 0; }
+  .fr.now { background: #dbeafe; }
+  .fr .n { font-size: 9px; color: var(--muted); line-height: 12px; }
+  .fr .m { display: flex; justify-content: flex-end; min-height: 16px; border-top: 1px solid var(--line); }
+  .fr .m span { flex: 1; font-size: 11px; line-height: 16px; border-left: 1px solid var(--line); font-weight: 600; }
+  .fr .m span:first-child { border-left: 0; }
+  .fr .t { font-size: 12px; line-height: 18px; font-weight: 700; border-top: 1px solid var(--line); min-height: 18px; }
+  .heckle {
+    width: min(100%, 480px);
+    min-height: 2.6em;
+    margin: 0;
+    font-size: 14px;
+    font-style: italic;
+    color: var(--text);
+    text-align: center;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
 
   /* Fit to screen: the lane is the largest 4:5 box that fits its area. */
   .panel { display: contents; }
@@ -87,6 +117,7 @@
     flex: 1 1 0;
     min-height: 200px;
   }
+  .scores, .card, .heckle { order: 0; }
   #action, .help { order: 2; }
   @media (min-aspect-ratio: 5/4) {
     body { flex-direction: row; align-items: stretch; justify-content: center; gap: 32px; }
@@ -104,6 +135,7 @@
   }
   @media (max-height: 500px) { body { padding: 8px; gap: 8px; } .panel { gap: 8px; } }
   @media (max-height: 700px) { .help { display: none; } }
+  @media (max-height: 560px) { .heckle { min-height: 0; } }
 </style>
 </head>
 <body>
@@ -116,18 +148,20 @@
 </header>
 <div class="scores">
   <span>Score <b id="score">0</b></span>
-  <span>Rolls left <b id="rolls">10</b></span>
+  <span>Frame <b id="frame">1</b>/10</span>
   <span>Best <b id="best">0</b></span>
 </div>
-<button id="action" type="button">Tap to aim</button>
-<p class="help">Tap (or Space) to lock the aim, tap again to set the power. Farther snowmen are worth more. Knock down the golden one for a x2 or x3 bonus.</p>
+<div class="card" id="card" aria-label="Scorecard"></div>
+<p class="heckle" id="heckle" aria-live="polite">&nbsp;</p>
+<button id="action" type="button">Tap to start</button>
+<p class="help">Three taps per throw: slide the bowler, set the angle, then set the power. Tap the button or the lane (or press Space). Strike = 10 + next two rolls, spare = 10 + next one.</p>
 </div>
 <div class="board-area">
 <div class="board">
   <canvas id="game" width="400" height="500" aria-label="Snowball bowling lane"></canvas>
   <div class="overlay" id="overlay">
     <h2 id="overlay-title">Snowball Bowling</h2>
-    <p id="overlay-text">10 snowballs. Knock down the snowmen.</p>
+    <p id="overlay-text">10 frames. Bowl over the snowmen.</p>
     <button id="start" type="button">Play</button>
   </div>
 </div>
@@ -138,25 +172,27 @@
 (() => {
   const L = window.SnowballLogic;
   const W = 400, H = 500;
-  const AIM_PERIOD = 1400, POWER_PERIOD = 1000, ROLL_MS = 700, FALL_MS = 400;
-  const laneX = x => 40 + x * (W - 80);
-  const laneY = y => H - 60 - y * (H - 130);
+  const POS_PERIOD = 1500, AIM_PERIOD = 1300, POWER_PERIOD = 1000;
+  const ROLL_MS = 900, FALL_MS = 450, SHUFFLE_MS = 700, PAUSE_MS = 900;
+  const laneX = x => 20 + x * 360;
+  const laneY = y => H - 50 - y * (H - 90);
 
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
   const scoreEl = document.getElementById('score');
-  const rollsEl = document.getElementById('rolls');
+  const frameEl = document.getElementById('frame');
   const bestEl = document.getElementById('best');
+  const cardEl = document.getElementById('card');
+  const heckleEl = document.getElementById('heckle');
   const overlay = document.getElementById('overlay');
   const overlayTitle = document.getElementById('overlay-title');
   const overlayText = document.getElementById('overlay-text');
   const startBtn = document.getElementById('start');
   const actionBtn = document.getElementById('action');
 
-  // phase: ready | aim | power | rolling | over
-  let game, phase = 'ready', phaseT = 0, aim = 0.5, power = 0, flight = null, banner = null;
-  game = L.createGame(1); // preview rack behind the start overlay
-  game.bonus = null;
+  // phase: ready | pos | aim | power | rolling | shuffle | over
+  let game = L.createGame(1), phase = 'ready', phaseT = 0;
+  let posS = 0.5, aimS = 0.5, power = 0, flight = null, shuffleAnim = null;
   let best = loadBest();
   bestEl.textContent = best;
 
@@ -167,17 +203,28 @@
     try { localStorage.setItem(L.BEST_KEY, String(v)); } catch {}
   }
 
-  function updateHud() {
-    scoreEl.textContent = game ? game.score : 0;
-    rollsEl.textContent = game ? game.rollsLeft : L.ROLLS;
-    actionBtn.textContent = { aim: 'Tap to lock aim', power: 'Tap to throw', rolling: 'Rolling...' }[phase] || 'Tap to aim';
+  const LABELS = { pos: 'Tap to set position', aim: 'Tap to set angle', power: 'Tap to throw!', rolling: 'Rolling...', shuffle: 'Hey, they moved!' };
+
+  function renderCard() {
+    const s = L.scoreGame(game.rolls);
+    cardEl.innerHTML = '';
+    s.frames.forEach((f, i) => {
+      const d = document.createElement('div');
+      d.className = 'fr' + (phase !== 'ready' && phase !== 'over' && game.frame === i + 1 ? ' now' : '');
+      const n = document.createElement('div'); n.className = 'n'; n.textContent = i + 1;
+      const m = document.createElement('div'); m.className = 'm';
+      f.marks.forEach(x => { const sp = document.createElement('span'); sp.textContent = x; m.appendChild(sp); });
+      const t = document.createElement('div'); t.className = 't'; t.textContent = f.total === null ? '' : f.total;
+      d.append(n, m, t);
+      cardEl.appendChild(d);
+    });
   }
 
-  function begin() {
-    game = L.createGame();
-    banner = null;
-    overlay.hidden = true;
-    setPhase('aim');
+  function updateHud() {
+    scoreEl.textContent = game.score;
+    frameEl.textContent = game.frame;
+    actionBtn.textContent = LABELS[phase] || (phase === 'over' ? 'Play again' : 'Tap to start');
+    renderCard();
   }
 
   function setPhase(p) {
@@ -186,27 +233,44 @@
     updateHud();
   }
 
+  function begin() {
+    game = L.createGame();
+    game.shuffle = L.maybeShuffle(game);
+    heckleEl.textContent = ' ';
+    overlay.hidden = true;
+    startThrow();
+  }
+
+  // The shuffle (if any) was already applied to the pins; animate it, then ask for input.
+  function startThrow() {
+    if (game.shuffle) {
+      shuffleAnim = { ...game.shuffle, start: performance.now() };
+      heckleEl.textContent = 'Psst... we moved a little. Do not look!';
+      game.shuffle = null;
+      setPhase('shuffle');
+    } else {
+      setPhase('pos');
+    }
+  }
+
   function tap() {
     if (phase === 'ready' || phase === 'over') return begin();
-    if (phase === 'aim') {
-      aim = L.sweep(performance.now() - phaseT, AIM_PERIOD);
-      setPhase('power');
-    } else if (phase === 'power') {
-      power = L.sweep(performance.now() - phaseT, POWER_PERIOD);
-      const hadBonus = game.bonus;
-      // Roll resolves instantly; keep the pre-roll rack to animate the fall.
-      const preMen = game.snowmen.map(m => ({ ...m }));
-      const result = L.roll(game, aim, power);
-      flight = { result, start: performance.now(), aim, hadBonus, preMen };
+    const t = performance.now() - phaseT;
+    if (phase === 'pos') { posS = L.sweep(t, POS_PERIOD); setPhase('aim'); }
+    else if (phase === 'aim') { aimS = L.sweep(t, AIM_PERIOD); setPhase('power'); }
+    else if (phase === 'power') {
+      power = L.sweep(t, POWER_PERIOD);
+      const pre = game.pins.map(p => ({ ...p }));
+      const result = L.roll(game, posS, aimS, power);
+      flight = { result, pre, start: performance.now() };
+      heckleEl.textContent = ' ';
       setPhase('rolling');
     }
   }
 
   function finishRoll() {
     const r = flight.result;
-    banner = r.points
-      ? { text: `+${r.points}${r.bonusHit ? ` (golden x${r.multiplier}!)` : ''}`, until: performance.now() + 1200 }
-      : { text: 'Miss', until: performance.now() + 900 };
+    heckleEl.textContent = (r.kind === 'strike' ? 'STRIKE! ' : r.kind === 'spare' ? 'SPARE! ' : '') + r.heckle;
     flight = null;
     if (game.over) {
       const u = L.updateBest(best, game.score);
@@ -220,19 +284,24 @@
       overlay.hidden = false;
       startBtn.focus();
     } else {
-      setPhase('aim');
+      startThrow();
     }
   }
 
-  function snowman(x, y, s, color, fallen) {
+  function snowman(x, y, s, fallen, t) {
     if (fallen) {
-      ctx.fillStyle = 'rgba(190, 215, 240, 0.9)';
-      ctx.beginPath();
-      ctx.ellipse(x, y + s * 0.2, s * 1.0, s * 0.35, 0, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(-1.5 * Math.min(1, t));
+      ctx.globalAlpha = 1 - 0.6 * Math.min(1, t);
+      body(0, 0, s);
+      ctx.restore();
       return;
     }
-    ctx.fillStyle = color;
+    body(x, y, s);
+  }
+  function body(x, y, s) {
+    ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = '#7aa0c8';
     ctx.lineWidth = 1.5;
     [[0, 0.1, 0.9], [0, -0.75, 0.65], [0, -1.35, 0.45]].forEach(([dx, dy, r]) => {
@@ -252,88 +321,95 @@
     ctx.fill();
   }
 
+  function ball(x, y, r) {
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#7aa0c8';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  function pointAt(path, f) {
+    const pts = path.points;
+    const i = f * (pts.length - 1);
+    const a = pts[Math.floor(i)], b = pts[Math.min(pts.length - 1, Math.ceil(i))];
+    const k = i - Math.floor(i);
+    return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
+  }
+
   function draw(now) {
     ctx.clearRect(0, 0, W, H);
     ctx.fillStyle = '#cfe6fb';
     ctx.fillRect(0, 0, W, H);
-    // icy lane with a perspective-free taper look
+    const top = laneY(1), bot = laneY(0);
+    // gutters, lane, pin deck
+    ctx.fillStyle = '#9db8d6';
+    ctx.fillRect(laneX(0.02), top - 10, laneX(0.98) - laneX(0.02), bot - top + 40);
     ctx.fillStyle = '#f8fcff';
-    ctx.fillRect(30, 20, W - 60, H - 40);
+    ctx.fillRect(laneX(L.GUTTER_MIN), top - 10, laneX(L.GUTTER_MAX) - laneX(L.GUTTER_MIN), bot - top + 40);
     ctx.strokeStyle = '#a9c8e8';
     ctx.lineWidth = 2;
-    ctx.strokeRect(30, 20, W - 60, H - 40);
+    ctx.strokeRect(laneX(L.GUTTER_MIN), top - 10, laneX(L.GUTTER_MAX) - laneX(L.GUTTER_MIN), bot - top + 40);
     ctx.fillStyle = '#a9c8e8';
-    ctx.fillRect(30, laneY(0) + 12, W - 60, 3);
-    if (!game) return;
+    ctx.fillRect(laneX(L.GUTTER_MIN), bot, laneX(L.GUTTER_MAX) - laneX(L.GUTTER_MIN), 3);
 
-    const elapsed = flight ? Math.min(1, (now - flight.start) / ROLL_MS) : 0;
-    const fallen = flight ? new Set(flight.result.fallen) : null;
-    const knockT = flight ? Math.max(0, (now - flight.start - ROLL_MS) / FALL_MS) : 1;
-    const bonusId = flight ? flight.hadBonus && flight.hadBonus.id : game.bonus && game.bonus.id;
-    const men = (flight ? flight.preMen : game.snowmen).slice().sort((a, b) => b.y - a.y);
-    for (const m of men) {
-      const down = flight ? (!m.standing || (fallen.has(m.id) && knockT > 0)) : !m.standing;
-      const color = m.id === bonusId ? '#fbbf24' : '#ffffff';
-      snowman(laneX(m.x), laneY(m.y), 11, color, down);
-    }
-    if (bonusId != null && !flight && game.bonus) {
-      ctx.fillStyle = '#b45309';
-      ctx.font = 'bold 14px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(`x${game.bonus.mult}`, W - 32, 40);
+    // pins (far ones first so near ones overlap them)
+    const showing = flight ? flight.pre : game.pins;
+    const fallenSet = flight ? new Set(flight.result.fallen) : new Set();
+    const elapsed = flight ? now - flight.start : 0;
+    const sorted = showing.filter(p => p.standing).sort((a, b) => b.y - a.y);
+    for (const p of sorted) {
+      let x = p.x;
+      if (shuffleAnim && shuffleAnim.id === p.id) {
+        const k = Math.min(1, (now - shuffleAnim.start) / SHUFFLE_MS);
+        x = shuffleAnim.from + (shuffleAnim.to - shuffleAnim.from) * k + Math.sin(k * 18) * 0.004;
+      }
+      const hitAt = flight && fallenSet.has(p.id) ? ROLL_MS * 0.55 + 220 * flight.result.fallen.indexOf(p.id) / Math.max(1, flight.result.fallen.length) : null;
+      const down = hitAt !== null && elapsed > hitAt;
+      snowman(laneX(x), laneY(p.y), 9, down, down ? (elapsed - hitAt) / FALL_MS : 0);
     }
 
-    // aim marker, power meter, ball
-    if (phase === 'aim' || phase === 'power') {
-      const a = phase === 'aim' ? L.sweep(now - phaseT, AIM_PERIOD) : aim;
-      ctx.fillStyle = '#0369a1';
-      ctx.beginPath();
-      ctx.moveTo(laneX(a), laneY(0) - 4);
-      ctx.lineTo(laneX(a) - 10, laneY(0) + 14);
-      ctx.lineTo(laneX(a) + 10, laneY(0) + 14);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(3, 105, 161, 0.35)';
-      ctx.setLineDash([6, 6]);
-      ctx.beginPath();
-      ctx.moveTo(laneX(a), laneY(0));
-      ctx.lineTo(laneX(a), laneY(1));
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.fillStyle = '#ffffff';
-      ctx.strokeStyle = '#7aa0c8';
-      ctx.beginPath();
-      ctx.arc(laneX(a), laneY(0) + 26, 12, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    }
-    if (phase === 'power') {
-      const p = L.sweep(now - phaseT, POWER_PERIOD);
-      ctx.fillStyle = '#d6e4f5';
-      ctx.fillRect(8, laneY(1), 14, laneY(0) - laneY(1));
-      ctx.fillStyle = p > 0.85 ? '#ef4444' : '#0369a1';
-      ctx.fillRect(8, laneY(p), 14, laneY(0) - laneY(p));
+    // setup markers
+    const t = now - phaseT;
+    if (phase === 'pos' || phase === 'aim' || phase === 'power') {
+      const ps = phase === 'pos' ? L.sweep(t, POS_PERIOD) : posS;
+      const x = L.positionFor(ps);
+      ball(laneX(x), bot + 18, 11);
+      if (phase !== 'pos') {
+        const as = phase === 'aim' ? L.sweep(t, AIM_PERIOD) : aimS;
+        const ang = L.angleFor(as);
+        ctx.strokeStyle = '#0369a1';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.moveTo(laneX(x), bot);
+        ctx.lineTo(laneX(x) + Math.tan(ang) * (bot - top) * 0.5 * (360 / (H - 90)), bot - (bot - top) * 0.5);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      if (phase === 'power') {
+        const p = L.sweep(t, POWER_PERIOD);
+        ctx.fillStyle = '#d6e4f5';
+        ctx.fillRect(4, top, 12, bot - top);
+        ctx.fillStyle = p > 0.85 ? '#ef4444' : p > 0.6 ? '#16a34a' : '#0369a1';
+        ctx.fillRect(4, laneY(p), 12, bot - laneY(p));
+      }
     }
     if (flight) {
-      const y = flight.result.stopY * Math.min(1, elapsed);
-      ctx.fillStyle = '#ffffff';
-      ctx.strokeStyle = '#7aa0c8';
-      ctx.lineWidth = 2;
-      const r = 12 - 4 * y;
-      ctx.beginPath();
-      ctx.arc(laneX(flight.aim), laneY(y) + 6, r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
+      const f = Math.min(1, elapsed / ROLL_MS);
+      const pt = pointAt(flight.result.path, f);
+      ball(laneX(pt.x), laneY(pt.y) + 8, 12 - 5 * pt.y);
     }
-    if (banner && now < banner.until) {
-      ctx.fillStyle = '#0f2340';
-      ctx.font = 'bold 28px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(banner.text, W / 2, H / 2);
+    if (shuffleAnim && now - shuffleAnim.start > SHUFFLE_MS) {
+      shuffleAnim = null;
     }
   }
 
   function frame(now) {
-    if (flight && now - flight.start >= ROLL_MS + FALL_MS) finishRoll();
+    if (flight && now - flight.start >= ROLL_MS + FALL_MS + PAUSE_MS) finishRoll();
+    else if (phase === 'shuffle' && now - phaseT > SHUFFLE_MS + 300) setPhase('pos');
     draw(now);
     requestAnimationFrame(frame);
   }
@@ -348,6 +424,7 @@
     }
   });
 
+  updateHud();
   draw(performance.now());
   requestAnimationFrame(frame);
 })();
