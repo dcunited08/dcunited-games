@@ -330,5 +330,5 @@ test('best score helpers', () => {
   assert.deepEqual(L.updateBest(100, 180), { best: 180, isNew: true });
   assert.deepEqual(L.updateBest(250, 180), { best: 250, isNew: false });
   assert.deepEqual(L.updateBest(0, 0), { best: 0, isNew: false });
-  assert.equal(L.BEST_KEY, 'dcunited-games.snowball-bowling.best');
+  assert.equal(L.BEST_KEY, 'dcunited-games.elf-bowling.best');
 });

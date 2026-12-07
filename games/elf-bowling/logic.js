@@ -1,4 +1,4 @@
-// Snowball Bowling rules and 2D pin physics, kept free of DOM and canvas so
+// Elf Bowling rules and 2D pin physics, kept free of DOM and canvas so
 // they can be unit tested. Modeled directly after classic 1999 1-tap arcade
 // holiday bowling: 10 frames, classic 1-2-3-4 triangle, sweeping arrow bar,
 // hopping frog/bunny and side-of-lane reindeer visitors, and rare cheeky pin
@@ -21,7 +21,7 @@
   const DODGE_T = 0.45;
   const STEPS = 60;
   const DT = 1 / STEPS;
-  const BEST_KEY = 'dcunited-games.snowball-bowling.best';
+  const BEST_KEY = 'dcunited-games.elf-bowling.best';
 
   // mulberry32 over a seed stored on the object, so game state stays serialisable.
   function nextRandom(obj) {
@@ -419,5 +419,5 @@
     parseBest, updateBest,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  else root.SnowballLogic = api;
+  else root.ElfBowlingLogic = api;
 })(this);
