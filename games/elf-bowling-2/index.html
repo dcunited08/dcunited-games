@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Elves in Paradise: Elf Bowling 2</title>
+<link rel="stylesheet" href="../shared.css">
+<link rel="stylesheet" href="style.css">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    height: 100vh;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 12px;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .panel { display: contents; }
+  .board-area {
+    order: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    container-type: size;
+    width: min(100%, 820px);
+    flex: 1 1 0;
+    min-height: 220px;
+  }
+  #action, .help { order: 2; }
+  @media (min-aspect-ratio: 4/3) {
+    body { flex-direction: row; align-items: stretch; justify-content: center; gap: 24px; }
+    .panel {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 10px;
+      width: min(300px, 30vw);
+      flex: none;
+      overflow-y: auto;
+    }
+    .panel > * { width: 100%; max-width: none; }
+    .board-area { order: 0; flex: 1 1 0; width: auto; height: auto; min-width: 0; min-height: 0; }
+  }
+  @media (max-height: 520px) { body { padding: 6px; gap: 6px; } .panel { gap: 6px; } }
+  @media (max-height: 680px) { .help { display: none; } }
+</style>
+</head>
+<body>
+<div class="panel">
+  <nav class="game-nav">
+    <a class="back-link" href="../../index.html">← All games</a>
+  </nav>
+  <header>
+    <h1>Elf Bowling 2</h1>
+    <button id="mute" type="button" aria-pressed="false" title="Toggle sound (M)">🔊 Sound</button>
+  </header>
+  <div class="scores" aria-label="Match summary">
+    <span>Round <b id="hud-round">1/3</b></span>
+    <span>Score <b id="hud-score">0 – 0</b></span>
+    <span>Turn <b id="hud-turn">Ready</b></span>
+  </div>
+  <div class="stats-bar" aria-label="1-Player personal record">
+    <span>1P Best <b id="hud-best">0</b></span>
+    <span>vs. Dingle <b id="hud-record">0–0</b></span>
+  </div>
+  <button id="action" type="button">Start 1-Player Match</button>
+  <p class="help" id="help-copy">Elves in Paradise! Click or press Space to <b>Grab</b>, <b>Lock Aim</b>, and <b>Launch</b>. Pop balloons &amp; penguins on the right iceberg for bonus points — and press <b>M</b> to toggle sound!</p>
+</div>
+
+<div class="board-area">
+  <div class="board">
+    <canvas id="game" width="800" height="600" aria-label="Elves in Paradise: Elf Bowling 2 deck"></canvas>
+
+    <div class="overlay" id="title-overlay">
+      <div class="parchment">
+        <span class="phase-badge">S.S. Kringle Cruise</span>
+        <h2>Elves in Paradise: Elf Bowling 2</h2>
+        <p>After the 1999 North Pole strike, Santa's elves demanded a tropical cruise to Micronesia. Now Santa's elder brother <b>Dingle Kringle</b> challenges him to a 3-round deck shuffleboard showdown for the Father Christmas wreath!</p>
+        <p>Click/tap or press <b>Spacebar</b> in 3 beats: <b>Grab</b> → <b>Aim</b> → <b>Power</b>.</p>
+      </div>
+      <div class="btn-row">
+        <button id="btn-1p" class="btn-primary" type="button">1 PLAYER</button>
+        <button id="btn-2p" type="button">2 PLAYER</button>
+        <button id="btn-rules" type="button">RULES</button>
+      </div>
+    </div>
+
+    <div class="cointoss-bar" id="cointoss-bar" hidden>
+      <div id="cointoss-choose" class="btn-row">
+        <button id="btn-heads" class="btn-primary" type="button">HEADS</button>
+        <button id="btn-tails" class="btn-primary" type="button">TAILS</button>
+      </div>
+      <div id="cointoss-done" class="btn-row" hidden>
+        <button id="btn-coin-play" class="btn-primary" type="button">PLAY ROUND 1</button>
+      </div>
+    </div>
+
+    <div class="gameover-bar" id="gameover-bar" hidden>
+      <span class="phase-badge" id="winner-badge" hidden></span>
+      <h2 id="winner-title">GAME OVER</h2>
+      <p id="winner-summary"></p>
+      <div class="btn-row">
+        <button id="btn-over-1p" class="btn-primary" type="button">1 PLAYER</button>
+        <button id="btn-over-2p" type="button">2 PLAYER</button>
+        <button id="btn-title" type="button">QUIT</button>
+      </div>
+    </div>
+
+    <div class="overlay" id="rules-overlay" hidden>
+      <div class="parchment">
+        <h2>Rules &amp; Settings</h2>
+        <ul class="rules-list">
+          <li><b>Elf Flip Coin Toss:</b> Call Heads or Tails before Round 1. The winner gets the strategic last-throw ("hammer") advantage!</li>
+          <li><b>3 Rounds, 4 Throws Each:</b> Alternate launching elves down the deck. Every surviving elf scores at round end!</li>
+          <li><b>Multipliers:</b> Yellow-briefs <b>2x</b> / <b>3x</b> elves score up to <code>1,200</code> pts on the <code>400</code> stern edge!</li>
+          <li><b>Iceberg Mini-Game:</b> Click balloons (<code>+25</code>), penguins (<code>+50</code> / <code>+100</code> headshot), or the 3-hit weak spot (<code>+150</code>)!</li>
+          <li><b>Slapstick Gags:</b> Click/Space skips pre-launch idle gags. Watch out for elevator snags &amp; falling Moai statues!</li>
+        </ul>
+        <div class="settings-box">
+          <label class="setting-row">
+            <input type="checkbox" id="toggle-classic-chaos">
+            <span><b>Classic Chaos</b> — Falling Moai statue forfeits turn (2000 PC rule)</span>
+          </label>
+          <label class="setting-row">
+            <input type="checkbox" id="toggle-hide-help">
+            <span><b>Disable Help Screens</b> — Hide sidebar control hints</span>
+          </label>
+        </div>
+      </div>
+      <button id="btn-close-rules" class="btn-primary" type="button">BACK TO DECK</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="main.js"></script>
+</body>
+</html>

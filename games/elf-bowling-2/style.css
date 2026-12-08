@@ -1,0 +1,320 @@
+/* Elves in Paradise: Elf Bowling 2 — responsive 4:3 styling & modal chrome */
+
+header {
+  width: min(100%, 480px);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(18px, 3.6vw, 22px);
+  line-height: 1.2;
+}
+
+.scores {
+  width: min(100%, 480px);
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.scores b {
+  color: var(--text);
+}
+
+.stats-bar {
+  width: min(100%, 480px);
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 12px;
+  background: var(--preview);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.stats-bar b {
+  color: var(--text);
+}
+
+.cointoss-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  padding: 10px 16px;
+  background: rgba(255, 253, 245, 0.94);
+  border: 2px solid #1a1a1a;
+  border-radius: 12px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+}
+
+.cointoss-bar[hidden],
+.cointoss-bar [hidden] {
+  display: none;
+}
+
+.board {
+  position: relative;
+  width: min(100cqw, calc(100cqh * 4 / 3));
+  aspect-ratio: 4 / 3;
+}
+
+canvas#game {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 10px 28px rgba(15, 35, 64, 0.16);
+  background: #5b2e8a;
+  touch-action: none;
+  cursor: pointer;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 20px;
+  border-radius: 12px;
+  background: rgba(244, 250, 255, 0.90);
+  backdrop-filter: blur(2px);
+  text-align: center;
+  overflow-y: auto;
+}
+
+.overlay[hidden] {
+  display: none;
+}
+
+.parchment {
+  max-width: 460px;
+  padding: 16px 20px;
+  background: #fff8e1;
+  border: 2px solid #8c6239;
+  border-radius: 10px;
+  color: #2b1d0e;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
+}
+
+.parchment h2 {
+  margin: 0 0 8px;
+  font-size: clamp(20px, 3vw, 26px);
+  color: #b91c1c;
+}
+
+.parchment p {
+  margin: 0 0 8px;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.parchment p:last-child {
+  margin-bottom: 0;
+}
+
+.btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+button {
+  font: inherit;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 18px;
+  min-height: 44px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+button:focus-visible {
+  outline: 3px solid var(--text);
+  outline-offset: 2px;
+}
+
+.btn-primary,
+#action {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.btn-primary:hover,
+#action:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+#action {
+  width: min(100%, 480px);
+  font-size: 16px;
+}
+
+#action:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.phase-badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--highlight);
+  background: #fef3c7;
+  border: 1px solid #fcd34d;
+  border-radius: 999px;
+  padding: 2px 9px;
+}
+
+.help {
+  color: var(--muted);
+  font-size: 12.5px;
+  margin: 0;
+  line-height: 1.4;
+}
+
+.rules-list {
+  text-align: left;
+  margin: 8px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+#mute {
+  padding: 6px 12px;
+  min-height: 36px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+#mute[aria-pressed="true"] {
+  background: var(--preview);
+  color: var(--muted);
+}
+
+.gameover-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  width: min(92%, 440px);
+  padding: 12px 16px;
+  background: rgba(255, 248, 225, 0.96);
+  border: 2.5px solid #1a1a1a;
+  border-radius: 12px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.25);
+  text-align: center;
+  color: #2b1d0e;
+}
+
+.gameover-bar[hidden] {
+  display: none;
+}
+
+.gameover-bar h2 {
+  margin: 4px 0;
+  font-size: clamp(16px, 2.6vw, 20px);
+  color: #b91c1c;
+}
+
+.gameover-bar p {
+  margin: 0 0 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.settings-box {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #d6b88d;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.setting-row input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+
+@media (max-width: 600px) {
+  .overlay {
+    padding: 8px 10px;
+    gap: 6px;
+    justify-content: safe center;
+  }
+  .parchment {
+    padding: 8px 10px;
+  }
+  .phase-badge {
+    font-size: 9.5px;
+    padding: 1px 7px;
+  }
+  .parchment h2 {
+    font-size: 15px;
+    margin-bottom: 4px;
+  }
+  .parchment p,
+  .rules-list {
+    font-size: 11px;
+    line-height: 1.32;
+    margin-bottom: 4px;
+  }
+  .btn-row {
+    gap: 6px;
+  }
+  .overlay button,
+  .gameover-bar button {
+    min-height: 36px;
+    padding: 6px 11px;
+    font-size: 12.5px;
+  }
+  .gameover-bar {
+    bottom: 8px;
+    padding: 8px 10px;
+  }
+  .gameover-bar h2 {
+    font-size: 14px;
+  }
+  .gameover-bar p {
+    font-size: 11.5px;
+    margin-bottom: 6px;
+  }
+}
+
