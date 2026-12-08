@@ -1,0 +1,339 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const L = require('./logic.js');
+
+test('rng is deterministic per seed and stays in [0, 1)', () => {
+  const a = { seed: 42 }, b = { seed: 42 };
+  for (let i = 0; i < 20; i++) {
+    const x = L.nextRandom(a);
+    assert.equal(x, L.nextRandom(b));
+    assert.ok(x >= 0 && x < 1);
+  }
+  assert.notEqual(L.nextRandom({ seed: 1 }), L.nextRandom({ seed: 2 }));
+});
+
+test('layoutPins builds a classic 10-pin 1-2-3-4 triangle pointed toward the player', () => {
+  const pins = L.layoutPins();
+  assert.equal(pins.length, 10);
+  assert.deepEqual(pins.map(p => p.id), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  assert.ok(pins.every(p => p.standing));
+
+  assert.equal(pins[0].x, 0.5);
+  assert.ok(pins[0].y < pins[1].y);
+  assert.equal(pins[1].y, pins[2].y);
+  assert.ok(pins[2].y < pins[3].y);
+  assert.equal(pins[3].y, pins[4].y);
+  assert.equal(pins[4].y, pins[5].y);
+  assert.ok(pins[5].y < pins[6].y);
+  assert.equal(pins[6].y, pins[9].y);
+
+  for (const p of pins) {
+    assert.ok(p.x > L.GUTTER_X && p.x < 1 - L.GUTTER_X);
+  }
+  assert.ok(Math.abs((pins[1].x + pins[2].x) - 1) < 1e-9);
+  assert.ok(Math.abs((pins[6].x + pins[9].x) - 1) < 1e-9);
+});
+
+test('sweep produces a triangle wave in [0, 1]', () => {
+  assert.equal(L.sweep(0, 1000), 0);
+  assert.equal(L.sweep(500, 1000), 0.5);
+  assert.equal(L.sweep(1000, 1000), 1);
+  assert.equal(L.sweep(1500, 1000), 0.5);
+  assert.equal(L.sweep(2000, 1000), 0);
+  assert.equal(L.sweep(-500, 1000), 0.5);
+});
+
+test('aimFromSweep maps sweep [0,1] across gutters and the lane', () => {
+  assert.ok(L.aimFromSweep(0) < L.GUTTER_X);
+  assert.equal(L.aimFromSweep(0.5), 0.5);
+  assert.ok(L.aimFromSweep(1) > 1 - L.GUTTER_X);
+});
+
+test('createGame starts at frame 1, roll 1 with 10 standing pins and no critter', () => {
+  const g = L.createGame(7);
+  assert.equal(g.frame, 1);
+  assert.equal(g.rollInFrame, 1);
+  assert.equal(g.over, false);
+  assert.equal(g.strikeStreak, 0);
+  assert.equal(g.critter, null);
+  assert.equal(g.pins.length, 10);
+  assert.ok(g.pins.every(p => p.standing));
+});
+
+test('simulateRoll: pocket shots strike while dead-center and off-center shots leave spares', () => {
+  const leftPocket = L.simulateRoll(L.layoutPins(), 0.46, {});
+  assert.equal(leftPocket.gutter, false);
+  assert.equal(leftPocket.fallen.length, 10);
+  assert.equal(leftPocket.impacts.length, 10);
+  assert.equal(leftPocket.path.length, L.STEPS + 1);
+
+  const rightPocket = L.simulateRoll(L.layoutPins(), 0.54, {});
+  assert.equal(rightPocket.fallen.length, 10);
+
+  // Authentic 1999 bowling: dead-center nose hit does NOT strike (leaves pins!).
+  const deadCenter = L.simulateRoll(L.layoutPins(), 0.5, {});
+  assert.equal(deadCenter.gutter, false);
+  assert.ok(deadCenter.fallen.length >= 6 && deadCenter.fallen.length < 10);
+
+  const left = L.simulateRoll(L.layoutPins(), 0.38, {});
+  assert.equal(left.gutter, false);
+  assert.ok(left.fallen.length >= 4 && left.fallen.length <= 8);
+  assert.ok(!left.fallen.includes(10));
+
+  const corner = L.simulateRoll(L.layoutPins(), 0.28, {});
+  assert.deepEqual(corner.fallen, [7]);
+});
+
+test('simulateRoll: wide aim drops into left or right gutter with zero pins', () => {
+  const leftGutter = L.simulateRoll(L.layoutPins(), 0.05, {});
+  assert.equal(leftGutter.gutter, true);
+  assert.deepEqual(leftGutter.fallen, []);
+
+  const rightGutter = L.simulateRoll(L.layoutPins(), 0.95, {});
+  assert.equal(rightGutter.gutter, true);
+  assert.deepEqual(rightGutter.fallen, []);
+});
+
+test('simulateRoll: can pick up a single remaining spare pin', () => {
+  const pins = L.layoutPins();
+  pins.forEach(p => { if (p.id !== 10) p.standing = false; });
+  const pin10 = pins.find(p => p.id === 10);
+  assert.deepEqual(L.simulateRoll(pins, pin10.x, {}).fallen, [10]);
+  assert.deepEqual(L.simulateRoll(pins, 0.25, {}).fallen, []);
+});
+
+test('simulateRoll: frog and bunny hop across lane and trigger Easter egg without hurting score', () => {
+  const tCritter = L.CRITTER_Y / L.BALL_SPEED;
+  const frog = { type: 'frog', x: 0.54 - L.CRITTER_SPEED * tCritter + 0.01, dir: 1 };
+  const hitFrog = L.simulateRoll(L.layoutPins(), 0.54, { critter: frog });
+  assert.equal(hitFrog.critterHit, true);
+  assert.ok(hitFrog.critterHitAt > 0 && hitFrog.critterHitAt < 1);
+  // Authentic 1999 behavior: bonking the frog/bunny does not ruin your strike!
+  assert.equal(hitFrog.fallen.length, 10);
+
+  const bunny = { type: 'bunny', x: 0.2, dir: -1 };
+  const missedBunny = L.simulateRoll(L.layoutPins(), 0.54, { critter: bunny });
+  assert.equal(missedBunny.critterHit, false);
+  assert.equal(missedBunny.critterHitAt, null);
+});
+
+test('simulateRoll: extreme gutterball on the reindeer side bonks the reindeer Easter egg', () => {
+  const rightDeer = { type: 'reindeer', side: 'right', x: 0.94, dir: -1 };
+  const bonkRight = L.simulateRoll(L.layoutPins(), 0.96, { critter: rightDeer });
+  assert.equal(bonkRight.gutter, true);
+  assert.equal(bonkRight.critterHit, true);
+  assert.deepEqual(bonkRight.fallen, []);
+
+  // Rolling down the center does not hit the reindeer on the side.
+  const safeCenter = L.simulateRoll(L.layoutPins(), 0.5, { critter: rightDeer });
+  assert.equal(safeCenter.critterHit, false);
+
+  // Left-side reindeer bonked by extreme left gutterball.
+  const leftDeer = { type: 'reindeer', side: 'left', x: 0.06, dir: 1 };
+  const bonkLeft = L.simulateRoll(L.layoutPins(), 0.04, { critter: leftDeer });
+  assert.equal(bonkLeft.gutter, true);
+  assert.equal(bonkLeft.critterHit, true);
+});
+
+test('simulateRoll: cheeky pin sidestep dodges the ball cleanly', () => {
+  // Single headpin standing: with dodgePinId=1, it hops aside and survives!
+  const pins = L.layoutPins().map(p => ({ ...p, standing: p.id === 1 }));
+  const dodged = L.simulateRoll(pins, 0.5, { dodgePinId: 1, dodgeDir: 1 });
+  assert.equal(dodged.dodgedPin.id, 1);
+  assert.deepEqual(dodged.fallen, []);
+});
+
+test('advanceCritter bounces frog/bunny across the lane and keeps reindeer on its side', () => {
+  const c1 = L.advanceCritter({ type: 'frog', x: 0.16, dir: -1 }, 0.2);
+  assert.equal(c1.dir, 1);
+  const c2 = L.advanceCritter({ type: 'bunny', x: 0.84, dir: 1 }, 0.2);
+  assert.equal(c2.dir, -1);
+  const deer = L.advanceCritter({ type: 'reindeer', side: 'right', x: 0.94, dir: -1 }, 0.2);
+  assert.equal(deer.x, 0.94);
+});
+
+test('isSplit detects classic bowling splits', () => {
+  const pinsWith = ids => L.layoutPins().map(p => ({ ...p, standing: ids.includes(p.id) }));
+  assert.equal(L.isSplit(pinsWith([7, 10])), true);
+  assert.equal(L.isSplit(pinsWith([4, 6])), true);
+  assert.equal(L.isSplit(pinsWith([1, 7, 10])), false);
+  assert.equal(L.isSplit(pinsWith([7])), false);
+  assert.equal(L.isSplit(pinsWith([7, 8])), false);
+  assert.equal(L.isSplit(pinsWith([])), false);
+});
+
+test('scoreFrames calculates standard 10-frame bowling scores accurately', () => {
+  const perfect = L.scoreFrames(Array(12).fill(10));
+  assert.equal(perfect.total, 300);
+  assert.equal(perfect.frames[9].cumulative, 300);
+  assert.deepEqual(perfect.frames[9].symbols, ['X', 'X', 'X']);
+
+  const zeros = L.scoreFrames(Array(20).fill(0));
+  assert.equal(zeros.total, 0);
+  assert.deepEqual(zeros.frames[0].symbols, ['-', '-']);
+
+  const spares = L.scoreFrames(Array(21).fill(5));
+  assert.equal(spares.total, 150);
+  assert.deepEqual(spares.frames[0].symbols, ['5', '/']);
+  assert.deepEqual(spares.frames[9].symbols, ['5', '/', '5']);
+
+  const mixed = L.scoreFrames([10, 7, 3, 9, 0, 10, 0, 8, 8, 2, 0, 6, 10, 10, 10, 8, 1]);
+  assert.equal(mixed.total, 167);
+  assert.equal(mixed.frames[0].cumulative, 20);
+  assert.equal(mixed.frames[1].cumulative, 39);
+  assert.equal(mixed.frames[2].cumulative, 48);
+
+  const pending = L.scoreFrames([10, 5]);
+  assert.equal(pending.frames[0].cumulative, null);
+  assert.equal(pending.total, 0);
+
+  const tenthSpare = L.scoreFrames([...Array(18).fill(0), 10, 4, 6]);
+  assert.equal(tenthSpare.total, 20);
+  assert.deepEqual(tenthSpare.frames[9].symbols, ['X', '4', '/']);
+
+  const tenthMiss = L.scoreFrames([...Array(18).fill(0), 10, 0, 0]);
+  assert.equal(tenthMiss.total, 10);
+  assert.deepEqual(tenthMiss.frames[9].symbols, ['X', '-', '-']);
+});
+
+test('roll progresses frames, strike streaks, spares, dodges, and ends after frame 10', () => {
+  const g = L.createGame(1);
+
+  const r1 = L.roll(g, 0.46, { critter: null, dodge: false });
+  assert.equal(r1.event, 'strike');
+  assert.equal(r1.rackReset, true);
+  assert.equal(g.frame, 2);
+  assert.equal(g.rollInFrame, 1);
+
+  const r2 = L.roll(g, 0.54, { critter: null, dodge: false });
+  assert.equal(r2.event, 'double');
+  assert.equal(g.frame, 3);
+
+  const r3 = L.roll(g, 0.46, { critter: null, dodge: false });
+  assert.equal(r3.event, 'turkey');
+  assert.equal(g.strikeStreak, 3);
+
+  const r4 = L.roll(g, 0.05, { critter: null, dodge: false });
+  assert.equal(r4.event, 'gutter');
+  assert.equal(g.strikeStreak, 0);
+  assert.equal(g.frame, 4);
+  assert.equal(g.rollInFrame, 2);
+
+  const r5 = L.roll(g, 0.46, { critter: null, dodge: false });
+  assert.equal(r5.event, 'spare');
+  assert.equal(r5.rackReset, true);
+  assert.equal(g.frame, 5);
+  assert.equal(g.rollInFrame, 1);
+
+  // Forced cheeky sidestep dodge event on roll 1.
+  const rDodge = L.roll(g, 0.46, { critter: null, dodge: true });
+  assert.ok(rDodge.dodgedPin);
+  assert.equal(rDodge.event, 'dodge');
+  assert.equal(g.frame, 5);
+  assert.equal(g.rollInFrame, 2);
+  L.roll(g, 0.05, { critter: null, dodge: false }); // finish frame 5
+
+  // Finish frames 6..10 with gutters (10 rolls).
+  for (let i = 0; i < 10; i++) {
+    assert.equal(g.over, false);
+    L.roll(g, 0.05, { critter: null, dodge: false });
+  }
+  assert.equal(g.over, true);
+  assert.equal(L.roll(g, 0.46), null);
+});
+
+test('10th frame grants bonus rolls on strike or spare', () => {
+  const g = L.createGame(2);
+  for (let i = 0; i < 18; i++) L.roll(g, 0.05, { critter: null, dodge: false });
+  assert.equal(g.frame, 10);
+
+  const b1 = L.roll(g, 0.46, { critter: null, dodge: false });
+  assert.equal(b1.event, 'strike');
+  assert.equal(b1.rackReset, true);
+  assert.equal(g.rollInFrame, 2);
+
+  const b2 = L.roll(g, 0.54, { critter: null, dodge: false });
+  assert.equal(b2.rackReset, true);
+  assert.equal(g.rollInFrame, 3);
+
+  const b3 = L.roll(g, 0.46, { critter: null, dodge: false });
+  assert.equal(g.over, true);
+  assert.equal(b3.score, 30);
+
+  const g2 = L.createGame(3);
+  for (let i = 0; i < 18; i++) L.roll(g2, 0.05, { critter: null, dodge: false });
+  L.roll(g2, 0.05, { critter: null, dodge: false });
+  const sp = L.roll(g2, 0.46, { critter: null, dodge: false });
+  assert.equal(sp.event, 'spare');
+  assert.equal(sp.rackReset, true);
+  assert.equal(g2.rollInFrame, 3);
+  const bonus = L.roll(g2, 0.28, { critter: null, dodge: false });
+  assert.equal(g2.over, true);
+  assert.equal(bonus.score, 11);
+
+  const g3 = L.createGame(4);
+  for (let i = 0; i < 18; i++) L.roll(g3, 0.05, { critter: null, dodge: false });
+  L.roll(g3, 0.46, { critter: null, dodge: false });
+  const open2 = L.roll(g3, 0.28, { critter: null, dodge: false });
+  assert.equal(open2.rackReset, false);
+  assert.equal(g3.pins.filter(p => p.standing).length, 9);
+  L.roll(g3, 0.05, { critter: null, dodge: false });
+  assert.equal(g3.over, true);
+
+  // 10th frame strike, gutter, then clearing all 10 on roll 3 is a spare.
+  const g4 = L.createGame(8);
+  for (let i = 0; i < 18; i++) L.roll(g4, 0.05, { critter: null, dodge: false });
+  L.roll(g4, 0.46, { critter: null, dodge: false });
+  L.roll(g4, 0.05, { critter: null, dodge: false });
+  const sp3 = L.roll(g4, 0.46, { critter: null, dodge: false });
+  assert.equal(sp3.event, 'spare');
+  assert.equal(sp3.score, 20);
+  assert.deepEqual(sp3.frames[9].symbols, ['X', '-', '/']);
+});
+
+test('roll reports miss, split, and organic dodge events across seeds', () => {
+  const g = L.createGame(5);
+  const m = L.roll(g, 0.16, { critter: null, dodge: false });
+  assert.equal(m.gutter, false);
+  assert.equal(m.pinsDown, 0);
+  assert.equal(m.event, 'miss');
+
+  const g2 = L.createGame(6);
+  g2.pins.forEach(p => { if (![1, 7, 10].includes(p.id)) p.standing = false; });
+  const sp = L.roll(g2, 0.5, { critter: null, dodge: false });
+  assert.equal(sp.event, 'split');
+
+  // Verify organic random dodge triggers on some seeds in frames 3+.
+  let sawDodge = false;
+  for (let s = 1; s < 120; s++) {
+    const g3 = L.createGame(s);
+    g3.frame = 4;
+    const res = L.roll(g3, 0.5, { critter: null });
+    if (res.dodgedPin) { sawDodge = true; break; }
+  }
+  assert.equal(sawDodge, true);
+});
+
+test('planCritter spawns frog, bunny, reindeer, or none on frames 2+', () => {
+  const seen = { none: false, frog: false, bunny: false, reindeer: false };
+  for (let s = 1; s < 200; s++) {
+    const g = L.createGame(s);
+    g.frame = 2;
+    g.rollInFrame = 1;
+    L.planCritter(g);
+    if (!g.critter) seen.none = true;
+    else seen[g.critter.type] = true;
+  }
+  assert.deepEqual(seen, { none: true, frog: true, bunny: true, reindeer: true });
+});
+
+test('best score helpers', () => {
+  assert.equal(L.parseBest('240'), 240);
+  assert.equal(L.parseBest(null), 0);
+  assert.equal(L.parseBest('abc'), 0);
+  assert.equal(L.parseBest('-5'), 0);
+  assert.deepEqual(L.updateBest(100, 180), { best: 180, isNew: true });
+  assert.deepEqual(L.updateBest(250, 180), { best: 250, isNew: false });
+  assert.deepEqual(L.updateBest(0, 0), { best: 0, isNew: false });
+  assert.equal(L.BEST_KEY, 'dcunited-games.elf-bowling.best');
+});

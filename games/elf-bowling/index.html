@@ -1,0 +1,1414 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Elf Bowling</title>
+<link rel="stylesheet" href="../shared.css">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    height: 100vh;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 12px;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  header {
+    width: min(100%, 480px);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+  h1 { margin: 0; font-size: clamp(20px, 4.5vw, 24px); }
+  #mute {
+    padding: 6px 12px;
+    min-height: 36px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  #mute[aria-pressed="true"] {
+    background: var(--preview);
+    color: var(--muted);
+  }
+  .scoreboard {
+    width: min(100%, 480px);
+    display: grid;
+    grid-template-columns: repeat(9, minmax(0, 1fr)) minmax(0, 1.35fr);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    overflow: hidden;
+    font-variant-numeric: tabular-nums;
+  }
+  .frame {
+    border-right: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    text-align: center;
+    min-width: 0;
+  }
+  .frame:last-child { border-right: 0; }
+  .frame.active { background: var(--preview); }
+  .frame-num {
+    font-size: 9px;
+    color: var(--muted);
+    border-bottom: 1px solid var(--line);
+    padding: 1px 0;
+    line-height: 1.2;
+  }
+  .frame-rolls {
+    display: flex;
+    justify-content: space-around;
+    font-size: 11px;
+    font-weight: 700;
+    min-height: 16px;
+    line-height: 16px;
+    padding: 0 1px;
+  }
+  .frame-rolls .mark-x { color: var(--highlight); }
+  .frame-rolls .mark-s { color: var(--accent); }
+  .frame-total {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text);
+    min-height: 17px;
+    line-height: 17px;
+  }
+  .scores {
+    width: min(100%, 480px);
+    display: flex;
+    justify-content: space-between;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+  }
+  .scores b { color: var(--text); }
+  .board { position: relative; height: min(100cqh, 125cqw); aspect-ratio: 4 / 5; }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: #0b1630;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    touch-action: none;
+  }
+  .overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    background: rgba(242, 248, 255, 0.92);
+    border-radius: 10px;
+    text-align: center;
+    padding: 18px 20px;
+    overflow-y: auto;
+  }
+  .overlay[hidden] { display: none; }
+  .overlay h2 { margin: 0; font-size: 28px; }
+  .overlay p { margin: 0; color: var(--muted); max-width: 290px; line-height: 1.45; }
+  .overlay .poem {
+    font-size: 13.5px;
+    font-style: italic;
+    color: var(--text);
+    white-space: pre-line;
+    line-height: 1.45;
+  }
+  button {
+    font: inherit;
+    color: var(--text);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 10px 18px;
+    min-height: 44px;
+    cursor: pointer;
+  }
+  button:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+  #start, #action {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--on-accent);
+    font-weight: 600;
+  }
+  #start:hover, #action:hover:not(:disabled) { background: var(--accent-hover); }
+  #action { width: min(100%, 480px); font-size: 17px; }
+  #action:disabled { opacity: 0.65; cursor: default; }
+  .help { color: var(--muted); font-size: 12.5px; margin: 0; text-align: center; max-width: 480px; }
+
+  /* Fit to screen: the split display is the largest 4:5 box that fits its area. */
+  .panel { display: contents; }
+  .board-area {
+    order: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    container-type: size;
+    width: min(100%, 480px);
+    flex: 1 1 0;
+    min-height: 200px;
+  }
+  #action, .help { order: 2; }
+  @media (min-aspect-ratio: 5/4) {
+    body { flex-direction: row; align-items: stretch; justify-content: center; gap: 28px; }
+    .panel {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 10px;
+      width: min(400px, 42vw);
+      flex: none;
+      overflow-y: auto;
+    }
+    .panel > * { width: 100%; max-width: none; }
+    .board-area { order: 0; flex: 0 1 calc(100dvh * 0.8); width: auto; height: auto; min-width: 0; min-height: 0; }
+  }
+  @media (max-height: 520px) { body { padding: 6px; gap: 6px; } .panel { gap: 6px; } }
+  @media (max-height: 700px) { .help { display: none; } }
+</style>
+</head>
+<body>
+<div class="panel">
+<nav class="game-nav">
+  <a class="back-link" href="../../index.html">← All games</a>
+</nav>
+<header>
+  <h1>Elf Bowling</h1>
+  <button id="mute" type="button" aria-pressed="false" title="Toggle sound (M)">🔊 Sound</button>
+</header>
+<div class="scoreboard" id="scoreboard" aria-label="10-frame bowling scoreboard"></div>
+<div class="scores">
+  <span>Score <b id="score">0</b></span>
+  <span>Frame <b id="frame-label">1/10</b></span>
+  <span>Best <b id="best">0</b></span>
+</div>
+<button id="action" type="button">Play</button>
+<p class="help">Classic 1999 split-screen bowling! Aim just beside the doubled center arrows for a pocket strike, and tap (or Space) to bowl. Watch the cheeky elves up close in the top pin cam!</p>
+</div>
+<div class="board-area">
+<div class="board">
+  <canvas id="game" width="400" height="500" aria-label="Elf Bowling split-screen lane"></canvas>
+  <div class="overlay" id="overlay">
+    <h2 id="overlay-title">Elf Bowling</h2>
+    <p id="overlay-text" class="poem">The elves went on strike in the North Pole snow,
+Demanding more cocoa and half the toy load.
+Grab Santa's blue ball, aim just off dead center,
+And bowl all ten frames in this holiday winter!</p>
+    <button id="start" type="button">Play</button>
+  </div>
+</div>
+</div>
+
+<script src="logic.js"></script>
+<script>
+(() => {
+  const L = window.ElfBowlingLogic;
+  const W = 400, H = 500;
+  const TOP_H = 192;
+  const DIV_H = 12;
+  const BOT_Y = TOP_H + DIV_H; // 204
+  const AIM_PERIOD = 1150;
+  const ROLL_MS = 860;
+  const SETTLE_MS = 680;
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Top Camera: Close-Up Pin Deck Cam (zoomed into y = 0.60..0.92).
+  const pinCamW = y => 440 - (y - 0.60) * 215;
+  const pinCamX = (x, y) => W / 2 + (x - 0.5) * pinCamW(y);
+  const pinCamY = y => 176 - (y - 0.60) * 235;
+  const pinCamScale = y => 20.5 - (y - 0.64) * 18;
+
+  // Bottom Camera: Behind-Santa Full-Lane Alley Cam (y = 204..500).
+  const laneWidthAt = y => 340 - y * 168;
+  const laneY = y => H - 56 - y * 182;
+  const laneX = (x, y) => W / 2 + (x - 0.5) * laneWidthAt(y);
+  const depthScale = y => 1 - y * 0.44;
+
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const scoreboardEl = document.getElementById('scoreboard');
+  const scoreEl = document.getElementById('score');
+  const frameEl = document.getElementById('frame-label');
+  const bestEl = document.getElementById('best');
+  const overlay = document.getElementById('overlay');
+  const overlayTitle = document.getElementById('overlay-title');
+  const overlayText = document.getElementById('overlay-text');
+  const startBtn = document.getElementById('start');
+  const actionBtn = document.getElementById('action');
+  const muteBtn = document.getElementById('mute');
+
+  const frameCells = [];
+  for (let i = 0; i < L.FRAMES; i++) {
+    const cell = document.createElement('div');
+    cell.className = 'frame';
+    const num = document.createElement('div');
+    num.className = 'frame-num';
+    num.textContent = i + 1;
+    const rolls = document.createElement('div');
+    rolls.className = 'frame-rolls';
+    const total = document.createElement('div');
+    total.className = 'frame-total';
+    cell.append(num, rolls, total);
+    scoreboardEl.append(cell);
+    frameCells.push({ cell, rolls, total });
+  }
+
+  // Synthesized retro holiday SFX (zero external assets).
+  let audioCtx = null;
+  let muted = false;
+  function getAudio() {
+    if (muted) return null;
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      return audioCtx;
+    } catch { return null; }
+  }
+  function playTone(freq, endFreq, dur, type = 'sine', vol = 0.08, delay = 0) {
+    const ac = getAudio();
+    if (!ac) return;
+    const t0 = ac.currentTime + delay;
+    const osc = ac.createOscillator();
+    const gain = ac.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t0);
+    if (endFreq !== freq) osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), t0 + dur);
+    gain.gain.setValueAtTime(vol, t0);
+    gain.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+    osc.connect(gain);
+    gain.connect(ac.destination);
+    osc.start(t0);
+    osc.stop(t0 + dur + 0.02);
+  }
+  const sfxThrow = () => playTone(240, 120, 0.18, 'triangle', 0.07);
+  const sfxPinHit = count => {
+    const base = 340 + Math.min(count, 10) * 30;
+    playTone(base, base * 0.65, 0.09, 'triangle', 0.07);
+    playTone(base * 1.5, base * 1.0, 0.07, 'sine', 0.04, 0.02);
+  };
+  const sfxFanfare = big => {
+    const notes = big ? [523, 659, 784, 1047] : [523, 659, 784];
+    notes.forEach((f, i) => playTone(f, f, 0.18, 'triangle', 0.07, i * 0.075));
+  };
+  const sfxGutter = () => {
+    playTone(340, 150, 0.32, 'sawtooth', 0.05);
+    playTone(230, 110, 0.32, 'triangle', 0.06, 0.18);
+  };
+  const sfxBoing = () => {
+    playTone(240, 760, 0.14, 'sine', 0.07);
+    playTone(720, 420, 0.12, 'triangle', 0.05, 0.12);
+  };
+  const sfxReindeer = () => {
+    playTone(190, 290, 0.12, 'sawtooth', 0.05);
+    playTone(290, 160, 0.16, 'sawtooth', 0.05, 0.10);
+  };
+
+  const stars = Array.from({ length: 20 }, (_, i) => ({
+    x: (i * 71 + 19) % W,
+    y: BOT_Y + 6 + ((i * 23) % 52),
+    r: 0.8 + (i % 3) * 0.45,
+    ph: i * 0.9,
+  }));
+  const flakes = Array.from({ length: 22 }, (_, i) => ({
+    x: (i * 53) % W,
+    y: BOT_Y + ((i * 61) % (H - BOT_Y)),
+    r: 1.0 + (i % 3) * 0.6,
+    sp: 12 + (i % 5) * 5,
+    drift: (i % 2 ? 1 : -1) * (4 + (i % 4) * 3),
+  }));
+  const particles = [];
+  function spawnBurst(px, py, count, gold = false) {
+    if (reducedMotion) return;
+    for (let i = 0; i < count; i++) {
+      const ang = (Math.PI * 2 * i) / count + (i % 3) * 0.2;
+      const spd = 40 + (i % 5) * 26;
+      particles.push({
+        x: px, y: py,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 24,
+        r: 2 + (i % 3),
+        color: gold && i % 2 === 0 ? '#facc15' : '#ffffff',
+        life: 0,
+        maxLife: 0.45 + (i % 4) * 0.1,
+      });
+    }
+  }
+
+  const PROTEST_SIGNS = ['ON STRIKE!', 'FEWER TOYS!', 'MORE BREAKS!', 'MORE COCOA!', 'SNOW DAY!', 'MISS ME!'];
+  const GUTTER_QUIPS = ['GUTTER BALL!', 'ELF, ELF, BABY!', 'HO-HO-NO!', 'Nice try, Santa!'];
+  const IMPATIENT_QUIPS = ['THROW IT, SANTA!', 'ANY DAY NOW!', "WE'RE FREEZING!"];
+  const LIGHT_COLORS = ['#ef4444', '#facc15', '#22c55e', '#38bdf8'];
+
+  // phase: ready | aim | rolling | over
+  let game = L.createGame(1);
+  let phase = 'ready';
+  let phaseT = performance.now();
+  let lastFrameNow = phaseT;
+  let liveCritter = null;
+  let flight = null;
+  let banner = null;
+  let quip = null;
+  let danceUntil = 0;
+  let hatGagPin = null;
+  let displayedScoring = L.scoreFrames([]);
+  let displayedFrame = 1;
+  let best = loadBest();
+  bestEl.textContent = best;
+
+  function loadBest() {
+    try { return L.parseBest(localStorage.getItem(L.BEST_KEY)); } catch { return 0; }
+  }
+  function saveBest(v) {
+    try { localStorage.setItem(L.BEST_KEY, String(v)); } catch {}
+  }
+
+  function renderScoreboard(scoring, activeFrame) {
+    scoreEl.textContent = scoring.total;
+    frameEl.textContent = `${Math.min(activeFrame, L.FRAMES)}/${L.FRAMES}`;
+    for (let i = 0; i < L.FRAMES; i++) {
+      const f = scoring.frames[i];
+      const cell = frameCells[i];
+      cell.cell.classList.toggle('active', phase !== 'ready' && phase !== 'over' && activeFrame === i + 1);
+      cell.rolls.innerHTML = '';
+      for (const sym of f.symbols) {
+        const s = document.createElement('span');
+        s.textContent = sym;
+        if (sym === 'X') s.className = 'mark-x';
+        else if (sym === '/') s.className = 'mark-s';
+        cell.rolls.append(s);
+      }
+      cell.total.textContent = f.cumulative !== null ? f.cumulative : '';
+    }
+  }
+
+  function updateHud() {
+    renderScoreboard(displayedScoring, displayedFrame);
+    const labels = {
+      ready: 'Play',
+      aim: 'Tap to bowl!',
+      rolling: 'Rolling...',
+      over: 'Play again',
+    };
+    actionBtn.textContent = labels[phase] || 'Play';
+    actionBtn.disabled = phase === 'rolling';
+  }
+
+  function setPhase(p) {
+    phase = p;
+    phaseT = performance.now();
+    updateHud();
+  }
+
+  function begin() {
+    game = L.createGame();
+    displayedScoring = L.scoreFrames([]);
+    displayedFrame = 1;
+    liveCritter = game.critter ? { ...game.critter } : null;
+    flight = null;
+    banner = null;
+    quip = null;
+    danceUntil = 0;
+    hatGagPin = null;
+    particles.length = 0;
+    overlay.hidden = true;
+    setPhase('aim');
+  }
+
+  function tap() {
+    if (phase === 'ready' || phase === 'over') return begin();
+    if (phase !== 'aim') return;
+    const elapsed = Math.max(0, performance.now() - phaseT);
+    const aim = L.aimFromSweep(L.sweep(elapsed, AIM_PERIOD));
+    const prePins = game.pins.map(p => ({ ...p }));
+    const critterAtRelease = liveCritter ? { ...liveCritter } : null;
+    const result = L.roll(game, aim, { critter: critterAtRelease });
+    quip = null;
+    hatGagPin = null;
+    flight = {
+      result,
+      aim,
+      start: performance.now(),
+      prePins,
+      playedImpacts: new Set(),
+      playedCritter: false,
+      playedDodge: false,
+      playedGutter: false,
+    };
+    sfxThrow();
+    setPhase('rolling');
+  }
+
+  function finishRoll() {
+    const r = flight.result;
+    const now = performance.now();
+    displayedScoring = { frames: r.frames, total: r.score };
+    displayedFrame = game.frame;
+    liveCritter = game.critter ? { ...game.critter } : null;
+
+    const callouts = {
+      turkey: { text: `TURKEY! (${r.strikeStreak}x)`, color: '#facc15', big: true },
+      double: { text: 'DOUBLE!', color: '#facc15', big: true },
+      strike: { text: 'STRIKE!', color: '#facc15', big: true },
+      spare: { text: 'SPARE!', color: '#38bdf8', big: false },
+      dodge: { text: 'HE MOVED!', color: '#f87171', big: false },
+      split: { text: 'SPLIT!', color: '#f87171', big: false },
+      gutter: { text: 'GUTTER BALL!', color: '#e2e8f0', big: false },
+      miss: { text: 'Miss!', color: '#e2e8f0', big: false },
+      hit: { text: `${r.pinsDown} ${r.pinsDown === 1 ? 'pin' : 'pins'}`, color: '#ffffff', big: false },
+    };
+    const info = callouts[r.event];
+    banner = { text: info.text, color: info.color, until: now + 1350 };
+
+    if (r.event === 'strike' || r.event === 'double' || r.event === 'turkey' || r.event === 'spare') {
+      sfxFanfare(info.big);
+      spawnBurst(W / 2, pinCamY(0.76), info.big ? 24 : 14, true);
+      if (r.rackReset && game.frame % 3 === 0) {
+        hatGagPin = 1 + ((game.frame / 3) % 3);
+        const p = game.pins[hatGagPin - 1];
+        quip = { x: pinCamX(p.x, p.y), y: pinCamY(p.y) - 48, text: 'Hey, my hat!', until: now + 1800 };
+      }
+    } else if (r.event === 'gutter' || r.event === 'miss') {
+      danceUntil = now + 1900;
+      const standing = game.pins.filter(p => p.standing);
+      if (standing.length) {
+        const speaker = standing[game.rolls.length % standing.length];
+        quip = {
+          x: pinCamX(speaker.x, speaker.y),
+          y: pinCamY(speaker.y) - 48,
+          text: GUTTER_QUIPS[game.rolls.length % GUTTER_QUIPS.length],
+          until: now + 1900,
+        };
+      }
+    } else if (r.event === 'dodge' && r.dodgedPin) {
+      const p = game.pins.find(pin => pin.id === r.dodgedPin.id);
+      if (p) {
+        quip = { x: pinCamX(p.x, p.y), y: pinCamY(p.y) - 48, text: 'NOPE! Too slow!', until: now + 1800 };
+      }
+    }
+
+    flight = null;
+    if (game.over) {
+      const u = L.updateBest(best, r.score);
+      best = u.best;
+      bestEl.textContent = best;
+      if (u.isNew) saveBest(best);
+      danceUntil = now + 4000;
+      setPhase('over');
+      overlayTitle.textContent = r.score === 300 ? 'Perfect 300!' : 'Game over';
+      overlayText.classList.remove('poem');
+      overlayText.textContent = `Final score: ${r.score}${u.isNew ? ' — new best!' : ''}`;
+      startBtn.textContent = 'Play again';
+      overlay.hidden = false;
+      startBtn.focus();
+    } else {
+      setPhase('aim');
+    }
+  }
+
+  // --- Shared Character & Prop Renderers ---
+
+  function drawElf(x, y, s, id, mode, opts = {}) {
+    const angle = opts.angle || 0;
+    const alpha = opts.alpha !== undefined ? opts.alpha : 1;
+    const signText = opts.signText || null;
+    const crookedHat = !!opts.crookedHat;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+
+    if (mode !== 'tumbling') {
+      ctx.fillStyle = 'rgba(15, 35, 64, 0.18)';
+      ctx.beginPath();
+      ctx.ellipse(0, s * 0.86, s * 0.78, s * 0.24, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Striped elf legs & pointed boots.
+    ctx.strokeStyle = '#dc2626';
+    ctx.lineWidth = s * 0.24;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.24, s * 0.18); ctx.lineTo(-s * 0.28, s * 0.72);
+    ctx.moveTo(s * 0.24, s * 0.18); ctx.lineTo(s * 0.28, s * 0.72);
+    ctx.stroke();
+    ctx.fillStyle = '#14532d';
+    ctx.beginPath();
+    ctx.ellipse(-s * 0.36, s * 0.78, s * 0.24, s * 0.13, 0, 0, Math.PI * 2);
+    ctx.ellipse(s * 0.36, s * 0.78, s * 0.24, s * 0.13, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Arms (raised in panic, dancing, or holding a picket sign!).
+    const armL = (mode === 'panic' || mode === 'dance') ? -s * 1.15 : -s * 0.2;
+    const armR = (mode === 'panic' || mode === 'dance' || signText) ? -s * 1.15 : -s * 0.2;
+    ctx.strokeStyle = '#16a34a';
+    ctx.lineWidth = s * 0.24;
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.45, -s * 0.55); ctx.lineTo(-s * 0.98, armL);
+    ctx.moveTo(s * 0.45, -s * 0.55); ctx.lineTo(s * 0.98, armR);
+    ctx.stroke();
+    ctx.fillStyle = '#fde68a';
+    ctx.beginPath();
+    ctx.arc(-s * 0.98, armL, s * 0.15, 0, Math.PI * 2);
+    ctx.arc(s * 0.98, armR, s * 0.15, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Green tunic, red collar, black belt & gold buckle.
+    ctx.fillStyle = id % 2 === 0 ? '#16a34a' : '#15803d';
+    ctx.strokeStyle = '#14532d';
+    ctx.lineWidth = Math.max(0.8, s * 0.08);
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.46, -s * 0.75);
+    ctx.lineTo(s * 0.46, -s * 0.75);
+    ctx.lineTo(s * 0.62, s * 0.26);
+    ctx.lineTo(-s * 0.62, s * 0.26);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#dc2626';
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.46, -s * 0.75);
+    ctx.lineTo(0, -s * 0.42);
+    ctx.lineTo(s * 0.46, -s * 0.75);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(-s * 0.54, -s * 0.14, s * 1.08, s * 0.2);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(-s * 0.14, -s * 0.16, s * 0.28, s * 0.24);
+
+    // Pointy elf ears & head.
+    ctx.fillStyle = '#fed7aa';
+    ctx.strokeStyle = '#c28b5a';
+    ctx.lineWidth = Math.max(0.7, s * 0.07);
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.46, -s * 1.18); ctx.lineTo(-s * 0.82, -s * 1.32); ctx.lineTo(-s * 0.45, -s * 1.02);
+    ctx.moveTo(s * 0.46, -s * 1.18); ctx.lineTo(s * 0.82, -s * 1.32); ctx.lineTo(s * 0.45, -s * 1.02);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(0, -s * 1.14, s * 0.48, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Rosy cheeks, eyes & expression.
+    ctx.fillStyle = 'rgba(248, 113, 113, 0.48)';
+    ctx.beginPath();
+    ctx.arc(-s * 0.24, -s * 1.06, s * 0.1, 0, Math.PI * 2);
+    ctx.arc(s * 0.24, -s * 1.06, s * 0.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.arc(-s * 0.16, -s * 1.2, s * 0.08, 0, Math.PI * 2);
+    ctx.arc(s * 0.16, -s * 1.2, s * 0.08, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = Math.max(0.9, s * 0.08);
+    ctx.beginPath();
+    if (mode === 'panic') ctx.arc(0, -s * 0.96, s * 0.13, 0, Math.PI * 2);
+    else ctx.arc(0, -s * 1.02, s * 0.16, 0.2, Math.PI - 0.2);
+    ctx.stroke();
+
+    // Pointy elf hat with golden jingle bell.
+    ctx.save();
+    if (crookedHat) {
+      ctx.translate(s * 0.15, -s * 1.52);
+      ctx.rotate(0.5);
+      ctx.translate(0, s * 1.52);
+    }
+    ctx.fillStyle = id % 3 === 0 ? '#dc2626' : '#16a34a';
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.5, -s * 1.48);
+    ctx.lineTo(s * 0.5, -s * 1.48);
+    ctx.lineTo(s * 0.18, -s * 2.35);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(-s * 0.54, -s * 1.56, s * 1.08, s * 0.18);
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath();
+    ctx.arc(s * 0.18, -s * 2.38, s * 0.15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Picket protest sign (large & crisp in top pin cam!).
+    if (signText) {
+      const fSize = Math.max(9, Math.round(s * 0.55));
+      ctx.font = `800 ${fSize}px system-ui, sans-serif`;
+      const sw = Math.max(54, ctx.measureText(signText).width + 12);
+      const sh = fSize + 8;
+      const sx = s * 0.98;
+      const sy = -s * 2.15 - sh;
+      ctx.strokeStyle = '#78350f';
+      ctx.lineWidth = Math.max(1.5, s * 0.1);
+      ctx.beginPath();
+      ctx.moveTo(sx, -s * 1.12);
+      ctx.lineTo(sx, sy + sh);
+      ctx.stroke();
+      ctx.fillStyle = '#fefce8';
+      ctx.strokeStyle = '#92400e';
+      ctx.lineWidth = 1.4;
+      ctx.fillRect(sx - sw / 2, sy, sw, sh);
+      ctx.strokeRect(sx - sw / 2, sy, sw, sh);
+      ctx.fillStyle = '#7c2d12';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(signText, sx, sy + sh / 2);
+    }
+    ctx.restore();
+  }
+
+  function drawBowlingBall(x, y, r) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(15, 35, 64, 0.24)';
+    ctx.beginPath();
+    ctx.ellipse(x, y + r * 0.82, r * 0.95, r * 0.34, 0, 0, Math.PI * 2);
+    ctx.fill();
+    const g = ctx.createRadialGradient(x - r * 0.32, y - r * 0.32, r * 0.12, x, y, r);
+    g.addColorStop(0, '#93c5fd');
+    g.addColorStop(0.45, '#1d4ed8');
+    g.addColorStop(1, '#1e3a8a');
+    ctx.fillStyle = g;
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#0b1630';
+    ctx.beginPath();
+    ctx.arc(x - r * 0.22, y - r * 0.25, r * 0.13, 0, Math.PI * 2);
+    ctx.arc(x + r * 0.14, y - r * 0.28, r * 0.13, 0, Math.PI * 2);
+    ctx.arc(x - r * 0.04, y + r * 0.05, r * 0.14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawSanta(x, y, throwT, hasBall) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(0.84, 0.84);
+    const follow = throwT > 0 ? Math.sin(Math.min(1, throwT * 3.2) * Math.PI) : 0;
+    ctx.translate(0, -follow * 8);
+
+    ctx.fillStyle = 'rgba(15, 35, 64, 0.24)';
+    ctx.beginPath();
+    ctx.ellipse(0, 31, 30, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#111827';
+    ctx.beginPath();
+    ctx.ellipse(-12, 28, 9, 5, 0, 0, Math.PI * 2);
+    ctx.ellipse(12, 28, 9, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#dc2626';
+    ctx.strokeStyle = '#7f1d1d';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(0, 4, 27, 24, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.roundRect(-26, 17, 52, 8, 4);
+    ctx.fill();
+    ctx.fillStyle = '#111827';
+    ctx.fillRect(-26, 5, 52, 7);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(-6, 4, 12, 9);
+    ctx.strokeStyle = '#dc2626';
+    ctx.lineWidth = 10;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-22, -6); ctx.lineTo(-30, 6 - follow * 10);
+    ctx.moveTo(22, -6); ctx.lineTo(28, 8 - follow * 22);
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(-29, 5 - follow * 10, 5.5, 0, Math.PI * 2);
+    ctx.arc(28, 7 - follow * 22, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath();
+    ctx.arc(0, -18, 15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#dc2626';
+    ctx.beginPath();
+    ctx.moveTo(-15, -20); ctx.lineTo(15, -20); ctx.lineTo(8, -42); ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.roundRect(-17, -24, 34, 7, 3);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(10, -41, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    if (hasBall) drawBowlingBall(26, 12, 11);
+    ctx.restore();
+  }
+
+  function drawFrog(x, y, dir, hop, boing) {
+    ctx.save();
+    ctx.translate(x, y - hop - boing * 45);
+    if (boing > 0) ctx.rotate(boing * 10);
+    ctx.scale(dir * 0.92, 0.92);
+    ctx.fillStyle = 'rgba(15, 35, 64, 0.16)';
+    ctx.beginPath(); ctx.ellipse(0, 7 + hop * 0.4, 12, 4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#16a34a';
+    ctx.beginPath(); ctx.ellipse(0, 0, 11, 7, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#86efac';
+    ctx.beginPath(); ctx.ellipse(1, 2, 7, 4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(5, -6, 3.2, 0, Math.PI * 2); ctx.arc(-1, -6, 3.2, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath(); ctx.arc(5.8, -6, 1.4, 0, Math.PI * 2); ctx.arc(-0.2, -6, 1.4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#dc2626';
+    ctx.beginPath(); ctx.moveTo(-6, -8); ctx.lineTo(6, -8); ctx.lineTo(-3, -19); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(-7, -9.5, 14, 3);
+    ctx.beginPath(); ctx.arc(-3, -19, 2.5, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  function drawBunny(x, y, dir, hop, boing) {
+    ctx.save();
+    ctx.translate(x, y - hop - boing * 48);
+    if (boing > 0) ctx.rotate(boing * 9);
+    ctx.scale(dir * 0.92, 0.92);
+    ctx.fillStyle = 'rgba(15, 35, 64, 0.14)';
+    ctx.beginPath(); ctx.ellipse(0, 7 + hop * 0.4, 12, 4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(-10, 1, 4, 0, Math.PI * 2); ctx.ellipse(0, 0, 10, 7, 0, 0, Math.PI * 2); ctx.arc(8, -4, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(6, -13, 2.4, 6.5, -0.15, 0, Math.PI * 2); ctx.ellipse(10, -13, 2.4, 6.5, 0.15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fda4af';
+    ctx.beginPath(); ctx.ellipse(6, -13, 1.1, 4, -0.15, 0, Math.PI * 2); ctx.ellipse(10, -13, 1.1, 4, 0.15, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.arc(10.5, -5, 1.2, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  function drawReindeer(x, y, side, bonked) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(side === 'left' ? 0.9 : -0.9, 0.9);
+    if (bonked > 0) ctx.rotate(-Math.sin(Math.min(1, bonked * 2) * Math.PI) * 0.35);
+    ctx.fillStyle = '#78350f';
+    ctx.beginPath(); ctx.ellipse(-8, 6, 15, 9, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillRect(0, -12, 8, 16);
+    ctx.fillStyle = '#dc2626'; ctx.fillRect(-1, -4, 10, 4);
+    ctx.fillStyle = '#92400e'; ctx.beginPath(); ctx.ellipse(7, -14, 9, 6.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#451a03'; ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(3, -19); ctx.lineTo(0, -31); ctx.moveTo(1, -26); ctx.lineTo(-4, -29);
+    ctx.moveTo(7, -19); ctx.lineTo(10, -31); ctx.moveTo(9, -26); ctx.lineTo(14, -29);
+    ctx.stroke();
+    ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.arc(8, -15, 1.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = bonked > 0 ? '#facc15' : '#ef4444';
+    ctx.beginPath(); ctx.arc(16, -13, bonked > 0 ? 4.2 : 3, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  function drawSpeechBubble(x, y, text, minY = 26) {
+    ctx.save();
+    ctx.font = '700 11.5px system-ui, sans-serif';
+    const tw = ctx.measureText(text).width;
+    const bw = tw + 16, bh = 23;
+    const bx = Math.max(8, Math.min(W - bw - 8, x - bw / 2));
+    const by = Math.max(minY, y - bh);
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#0369a1';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, bw, bh, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#0f2340';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, bx + bw / 2, by + bh / 2);
+    ctx.restore();
+  }
+
+  function drawPine(x, y, s) {
+    ctx.fillStyle = '#0f3d24';
+    for (let k = 0; k < 3; k++) {
+      const ty = y - k * s * 0.6, tw = s * (1 - k * 0.22);
+      ctx.beginPath(); ctx.moveTo(x, ty - s * 0.9); ctx.lineTo(x - tw, ty); ctx.lineTo(x + tw, ty); ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(235, 248, 255, 0.9)';
+    ctx.beginPath(); ctx.moveTo(x, y - s * 2.1); ctx.lineTo(x - s * 0.35, y - s * 1.55); ctx.lineTo(x + s * 0.35, y - s * 1.55); ctx.closePath(); ctx.fill();
+  }
+
+  function drawWorkshop(x, y) {
+    ctx.fillStyle = '#6b2f1a'; ctx.fillRect(x, y, 44, 30);
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath(); ctx.moveTo(x - 5, y + 2); ctx.lineTo(x + 22, y - 14); ctx.lineTo(x + 49, y + 2); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#fde047';
+    ctx.fillRect(x + 7, y + 9, 10, 10); ctx.fillRect(x + 27, y + 9, 10, 10);
+    ctx.strokeStyle = '#6b2f1a'; ctx.lineWidth = 1.1;
+    ctx.strokeRect(x + 7, y + 9, 10, 10); ctx.strokeRect(x + 27, y + 9, 10, 10);
+  }
+
+  // --- TOP VIEW: Close-Up Pin Deck Cam (y = 0..192) ---
+  function drawTopPinCam(now, pinsToDraw, impactMap, showFreshRack, tFlight, settleProgress, ballPos, dancing, aimElapsed) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, W, TOP_H);
+    ctx.clip();
+
+    // Dark recessed North Pole pin-deck enclosure background.
+    const bg = ctx.createLinearGradient(0, 0, 0, TOP_H);
+    bg.addColorStop(0, '#09142c');
+    bg.addColorStop(0.55, '#152d5c');
+    bg.addColorStop(1, '#1d3b72');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, TOP_H);
+
+    // Close-up icy gutter sides & wide icy pin deck floor.
+    const floorTop = pinCamY(0.97);
+    ctx.fillStyle = '#6e9ac7';
+    ctx.beginPath();
+    ctx.moveTo(pinCamX(0, 0.97), floorTop);
+    ctx.lineTo(pinCamX(1, 0.97), floorTop);
+    ctx.lineTo(pinCamX(1, 0.50), TOP_H + 8);
+    ctx.lineTo(pinCamX(0, 0.50), TOP_H + 8);
+    ctx.closePath();
+    ctx.fill();
+
+    const deck = ctx.createLinearGradient(0, floorTop, 0, TOP_H);
+    deck.addColorStop(0, '#cfe6fc');
+    deck.addColorStop(0.55, '#f2f9ff');
+    deck.addColorStop(1, '#dff0ff');
+    ctx.fillStyle = deck;
+    ctx.beginPath();
+    ctx.moveTo(pinCamX(L.GUTTER_X, 0.97), floorTop);
+    ctx.lineTo(pinCamX(1 - L.GUTTER_X, 0.97), floorTop);
+    ctx.lineTo(pinCamX(1 - L.GUTTER_X, 0.50), TOP_H + 8);
+    ctx.lineTo(pinCamX(L.GUTTER_X, 0.50), TOP_H + 8);
+    ctx.closePath();
+    ctx.fill();
+
+    // Converging ice seams on the close-up pin deck.
+    ctx.strokeStyle = 'rgba(120, 170, 220, 0.35)';
+    ctx.lineWidth = 1;
+    for (let k = 1; k < 8; k++) {
+      const bx = L.GUTTER_X + (k / 8) * (1 - 2 * L.GUTTER_X);
+      ctx.beginPath();
+      ctx.moveTo(pinCamX(bx, 0.97), floorTop);
+      ctx.lineTo(pinCamX(bx, 0.50), TOP_H + 8);
+      ctx.stroke();
+    }
+
+    // Lighted festive red hood valance across the top of the close-up cam!
+    ctx.fillStyle = '#991b1b';
+    ctx.fillRect(0, 0, W, 22);
+    ctx.fillStyle = '#fef2f2';
+    ctx.fillRect(0, 21, W, 2.5);
+    for (let i = 0; i < 12; i++) {
+      const lx = 18 + (i / 11) * (W - 36);
+      ctx.fillStyle = LIGHT_COLORS[i % LIGHT_COLORS.length];
+      ctx.globalAlpha = reducedMotion ? 0.95 : 0.65 + 0.35 * Math.sin(now * 0.006 + i * 1.3);
+      ctx.beginPath();
+      ctx.arc(lx, 11, 3.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // Render all 10 elves UP CLOSE & BIG!
+    const signPinId = phase === 'aim' ? ((game.frame * 3) % 10) + 1 : null;
+    const signText = PROTEST_SIGNS[game.frame % PROTEST_SIGNS.length];
+
+    for (const p of pinsToDraw) {
+      if (!p.standing) continue;
+      const imp = !showFreshRack ? impactMap.get(p.id) : null;
+      const s = pinCamScale(p.y);
+      if (imp && tFlight >= imp.t) {
+        const dt = Math.max(0, (now - flight.start - imp.t * ROLL_MS) / 1000);
+        const travel = Math.min(dt, 0.65);
+        const nx = imp.x + imp.vx * travel * 0.42;
+        const ny = imp.y + imp.vy * travel * 0.42;
+        const alpha = Math.max(0, 1 - dt * 1.7);
+        if (alpha > 0.02) {
+          drawElf(pinCamX(nx, ny), pinCamY(ny), s, p.id, 'tumbling', {
+            angle: (imp.vx >= 0 ? 1 : -1) * dt * 11,
+            alpha,
+          });
+        }
+      } else {
+        let xOff = 0;
+        if (!showFreshRack && flight && flight.result.dodgedPin && flight.result.dodgedPin.id === p.id) {
+          const d = flight.result.dodgedPin;
+          if (tFlight >= d.at) {
+            const u = Math.min(1, (tFlight - d.at) / 0.14);
+            xOff = d.dir * 0.13 * Math.sin(u * Math.PI * 0.5);
+          }
+        }
+        const bob = reducedMotion
+          ? 0
+          : (dancing ? Math.abs(Math.sin(now * 0.014 + p.id)) * -8 : Math.sin(now * 0.005 + p.id * 1.1) * 1.8);
+        const sway = dancing && !reducedMotion ? Math.sin(now * 0.014 + p.id) * 0.16 : 0;
+        let mode = dancing ? 'dance' : 'idle';
+        if (!showFreshRack && ballPos && !ballPos.gutter && ballPos.y > 0.25 && Math.abs(ballPos.x - p.x) < 0.24) {
+          mode = 'panic';
+        }
+        const showSign = !showFreshRack && !dancing && p.id === signPinId && phase === 'aim';
+        drawElf(pinCamX(p.x + xOff, p.y), pinCamY(p.y) + bob, s, p.id, mode, {
+          angle: sway,
+          signText: showSign ? signText : null,
+          crookedHat: p.id === hatGagPin,
+        });
+        if (!showFreshRack && flight && flight.result.dodgedPin && flight.result.dodgedPin.id === p.id && tFlight >= flight.result.dodgedPin.at) {
+          drawSpeechBubble(pinCamX(p.x + xOff, p.y), pinCamY(p.y) - 44, 'NOPE!', 26);
+        }
+      }
+    }
+
+    // Close-up glossy bowling ball smashing into the pin deck (exits into pit once tFlight === 1).
+    if (flight && ballPos && tFlight < 1 && ballPos.y >= 0.44) {
+      const br = Math.max(15, 27 - (ballPos.y - 0.52) * 20);
+      drawBowlingBall(pinCamX(ballPos.x, ballPos.y), pinCamY(ballPos.y), br);
+    }
+
+    // Close-up mechanical pinsetter bar dropping down on steel rods!
+    if (flight && flight.result.rackReset && settleProgress > 0 && settleProgress < 1) {
+      const drop = Math.sin(settleProgress * Math.PI);
+      const barY = 22 + drop * (TOP_H - 44);
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(90, 22); ctx.lineTo(90, barY - 12);
+      ctx.moveTo(W / 2, 22); ctx.lineTo(W / 2, barY - 12);
+      ctx.moveTo(W - 90, 22); ctx.lineTo(W - 90, barY - 12);
+      ctx.stroke();
+      ctx.fillStyle = '#dc2626';
+      ctx.strokeStyle = '#7f1d1d';
+      ctx.lineWidth = 2;
+      ctx.fillRect(54, barY - 14, W - 108, 16);
+      ctx.strokeRect(54, barY - 14, W - 108, 16);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(62, barY - 8, W - 124, 5);
+    }
+
+    // Impatient elf nagging in close-up cam if Santa waits > 4.5s.
+    if (phase === 'aim' && aimElapsed > 4500 && !quip) {
+      const standing = game.pins.filter(p => p.standing);
+      if (standing.length) {
+        const sp = standing[0];
+        drawSpeechBubble(
+          pinCamX(sp.x, sp.y),
+          pinCamY(sp.y) - 48,
+          IMPATIENT_QUIPS[Math.floor(aimElapsed / 3500) % IMPATIENT_QUIPS.length],
+          26
+        );
+      }
+    }
+
+    // Elf speech bubble in close-up cam.
+    if (quip && now < quip.until) {
+      drawSpeechBubble(quip.x, quip.y, quip.text, 26);
+    }
+
+    ctx.restore();
+  }
+
+  // --- SPLIT DIVIDER BAR (y = 192..204) ---
+  function drawDivider() {
+    const g = ctx.createLinearGradient(0, TOP_H, 0, BOT_Y);
+    g.addColorStop(0, '#0b1630');
+    g.addColorStop(0.35, '#991b1b');
+    g.addColorStop(0.5, '#facc15');
+    g.addColorStop(0.65, '#991b1b');
+    g.addColorStop(1, '#0b1630');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, TOP_H, W, DIV_H);
+  }
+
+  // --- BOTTOM VIEW: Behind-Santa Full-Lane Alley Cam (y = 204..500) ---
+  function drawBottomAlleyCam(now, dtSec, curAim, pinsToDraw, impactMap, showFreshRack, tFlight, settleProgress, ballPos, dancing) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, BOT_Y, W, H - BOT_Y);
+    ctx.clip();
+
+    // Starry North Pole night sky.
+    const sky = ctx.createLinearGradient(0, BOT_Y, 0, BOT_Y + 86);
+    sky.addColorStop(0, '#0a1633');
+    sky.addColorStop(1, '#1c3b72');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, BOT_Y, W, 94);
+
+    for (const st of stars) {
+      ctx.fillStyle = '#ffffff';
+      ctx.globalAlpha = reducedMotion ? 0.8 : 0.45 + 0.55 * Math.sin(now * 0.003 + st.ph);
+      ctx.beginPath(); ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    // Crescent moon.
+    ctx.fillStyle = '#fef3c7'; ctx.beginPath(); ctx.arc(352, BOT_Y + 24, 10, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#0e2046'; ctx.beginPath(); ctx.arc(357, BOT_Y + 21, 8.5, 0, Math.PI * 2); ctx.fill();
+
+    // Snowy North Pole hills & snowbanks.
+    ctx.fillStyle = '#d7eafc';
+    ctx.beginPath();
+    ctx.moveTo(0, BOT_Y + 82);
+    ctx.quadraticCurveTo(95, BOT_Y + 56, 200, BOT_Y + 72);
+    ctx.quadraticCurveTo(305, BOT_Y + 54, W, BOT_Y + 80);
+    ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath();
+    ctx.fill();
+
+    drawWorkshop(12, BOT_Y + 46);
+    drawPine(68, BOT_Y + 78, 15);
+    drawPine(W - 30, BOT_Y + 84, 18);
+    drawPine(W - 64, BOT_Y + 72, 13);
+
+    const topY = laneY(1.04);
+    const botY = H + 10;
+
+    // Outer recessed gutters.
+    ctx.fillStyle = '#7ba7d4';
+    ctx.beginPath();
+    ctx.moveTo(laneX(0, 1.04), topY);
+    ctx.lineTo(laneX(1, 1.04), topY);
+    ctx.lineTo(laneX(1, -0.32), botY);
+    ctx.lineTo(laneX(0, -0.32), botY);
+    ctx.closePath();
+    ctx.fill();
+
+    // Bright icy lane surface.
+    const grad = ctx.createLinearGradient(0, topY, 0, botY);
+    grad.addColorStop(0, '#dff0ff');
+    grad.addColorStop(0.5, '#fafdff');
+    grad.addColorStop(1, '#d3e9ff');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(laneX(L.GUTTER_X, 1.04), topY);
+    ctx.lineTo(laneX(1 - L.GUTTER_X, 1.04), topY);
+    ctx.lineTo(laneX(1 - L.GUTTER_X, -0.32), botY);
+    ctx.lineTo(laneX(L.GUTTER_X, -0.32), botY);
+    ctx.closePath();
+    ctx.fill();
+
+    // Converging ice-board seams & gutter rails.
+    ctx.strokeStyle = 'rgba(130, 178, 224, 0.35)';
+    ctx.lineWidth = 1;
+    for (let k = 1; k < 8; k++) {
+      const bx = L.GUTTER_X + (k / 8) * (1 - 2 * L.GUTTER_X);
+      ctx.beginPath();
+      ctx.moveTo(laneX(bx, 1.04), topY);
+      ctx.lineTo(laneX(bx, -0.32), botY);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = '#5382b2';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(laneX(L.GUTTER_X, 1.04), topY); ctx.lineTo(laneX(L.GUTTER_X, -0.32), botY);
+    ctx.moveTo(laneX(1 - L.GUTTER_X, 1.04), topY); ctx.lineTo(laneX(1 - L.GUTTER_X, -0.32), botY);
+    ctx.stroke();
+
+    // Distant North Pole pinsetter hood at top of alley.
+    const hoodL = laneX(0, 1.04) - 6;
+    const hoodW = laneWidthAt(1.04) + 12;
+    const hoodTop = topY - 26;
+    ctx.fillStyle = '#0b1630';
+    ctx.fillRect(hoodL + 4, hoodTop + 10, hoodW - 8, 18);
+    ctx.fillStyle = '#991b1b';
+    ctx.beginPath(); ctx.roundRect(hoodL, hoodTop, hoodW, 16, 4); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(hoodL - 1, hoodTop + 3);
+    ctx.quadraticCurveTo(hoodL + hoodW * 0.5, hoodTop - 6, hoodL + hoodW + 1, hoodTop + 3);
+    ctx.closePath(); ctx.fill();
+
+    // Candy-cane foul line at y = 0.
+    const fl = laneX(L.GUTTER_X, 0), fr = laneX(1 - L.GUTTER_X, 0), fy = laneY(0) + 1;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(fl, fy, fr - fl, 4.5); ctx.clip();
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(fl, fy, fr - fl, 4.5);
+    ctx.fillStyle = '#dc2626';
+    for (let x = fl - 8; x < fr + 8; x += 13) {
+      ctx.beginPath(); ctx.moveTo(x, fy + 4.5); ctx.lineTo(x + 5, fy); ctx.lineTo(x + 11, fy); ctx.lineTo(x + 6, fy + 4.5); ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+
+    // Glowing 9-arrow sweeping bar in front of Santa (with classic 1999 doubled center arrows!).
+    const mid = (L.ARROW_COUNT - 1) / 2;
+    const drawChevron = (dy) => {
+      ctx.beginPath();
+      ctx.moveTo(0, -8 + dy);
+      ctx.lineTo(-6, 4 + dy);
+      ctx.lineTo(0, 1.5 + dy);
+      ctx.lineTo(6, 4 + dy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    };
+    for (let i = 0; i < L.ARROW_COUNT; i++) {
+      const axFrac = 0.055 + (i / (L.ARROW_COUNT - 1)) * 0.89;
+      const ayFrac = 0.16 - Math.abs(i - mid) * 0.016;
+      const px = laneX(axFrac, ayFrac);
+      const py = laneY(ayFrac);
+      const lit = curAim !== null && Math.abs(curAim - axFrac) < 0.085;
+      const isGutterArrow = i === 0 || i === L.ARROW_COUNT - 1;
+      const isCenter = i === mid;
+      ctx.save();
+      ctx.translate(px, py);
+      if (lit) { ctx.shadowColor = isGutterArrow ? '#ef4444' : '#f59e0b'; ctx.shadowBlur = 10; }
+      ctx.fillStyle = lit
+        ? (isGutterArrow ? '#ef4444' : '#facc15')
+        : (isGutterArrow ? 'rgba(220, 38, 38, 0.28)' : 'rgba(3, 105, 161, 0.28)');
+      ctx.strokeStyle = lit ? '#78350f' : 'rgba(15, 35, 64, 0.22)';
+      ctx.lineWidth = 1.1;
+      if (isCenter) {
+        drawChevron(-6);
+        drawChevron(4);
+      } else {
+        drawChevron(0);
+      }
+      ctx.restore();
+    }
+
+    // Snow flurries over the alley.
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+    for (const f of flakes) {
+      if (!reducedMotion) {
+        f.y = BOT_Y + ((f.y - BOT_Y + f.sp * dtSec) % (H - BOT_Y));
+        f.x = (f.x + Math.sin(now * 0.001 + f.y * 0.02) * f.drift * dtSec + W) % W;
+      }
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Ball ice track during roll (fades out cleanly while pins settle).
+    if (flight && settleProgress < 1) {
+      const path = flight.result.path;
+      const idx = Math.max(0, Math.min(path.length - 1, Math.floor(tFlight * (path.length - 1))));
+      ctx.strokeStyle = `rgba(59, 130, 246, ${(0.25 * (1 - settleProgress)).toFixed(3)})`;
+      ctx.lineWidth = 6; ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (let i = 0; i <= idx; i++) {
+        const px = laneX(path[i].x, path[i].y), py = laneY(path[i].y);
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
+
+    // Distant synchronized 10 elf pins at the far end of the alley.
+    for (const p of pinsToDraw) {
+      if (!p.standing) continue;
+      const imp = !showFreshRack ? impactMap.get(p.id) : null;
+      const s = 7.6 * depthScale(p.y);
+      if (imp && tFlight >= imp.t) {
+        const dt = Math.max(0, (now - flight.start - imp.t * ROLL_MS) / 1000);
+        const travel = Math.min(dt, 0.65);
+        const alpha = Math.max(0, 1 - dt * 1.7);
+        if (alpha > 0.02) {
+          drawElf(laneX(imp.x + imp.vx * travel * 0.42, imp.y + imp.vy * travel * 0.42), laneY(imp.y + imp.vy * travel * 0.42), s, p.id, 'tumbling', {
+            angle: (imp.vx >= 0 ? 1 : -1) * dt * 11,
+            alpha,
+          });
+        }
+      } else {
+        let xOff = 0;
+        if (!showFreshRack && flight && flight.result.dodgedPin && flight.result.dodgedPin.id === p.id && tFlight >= flight.result.dodgedPin.at) {
+          xOff = flight.result.dodgedPin.dir * 0.13 * Math.sin(Math.min(1, (tFlight - flight.result.dodgedPin.at) / 0.14) * Math.PI * 0.5);
+        }
+        const bob = reducedMotion ? 0 : (dancing ? Math.abs(Math.sin(now * 0.014 + p.id)) * -3 : 0);
+        drawElf(laneX(p.x + xOff, p.y), laneY(p.y) + bob, s, p.id, dancing ? 'dance' : 'idle', { crookedHat: p.id === hatGagPin });
+      }
+    }
+
+    // Distant pinsetter bar in sync with top cam.
+    if (flight && flight.result.rackReset && settleProgress > 0 && settleProgress < 1) {
+      const drop = Math.sin(settleProgress * Math.PI);
+      const barY = topY - 8 + drop * (laneY(0.60) - (topY - 8));
+      const left = laneX(L.GUTTER_X, 0.78) - 2, right = laneX(1 - L.GUTTER_X, 0.78) + 2;
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(left, barY - 6, right - left, 7);
+    }
+
+    // Classic 1999 lane visitors (Santa-hat frog, winter bunny, peeking reindeer).
+    const activeCritter = flight ? flight.result.critter : (phase === 'aim' ? liveCritter : null);
+    if (activeCritter) {
+      const idx = flight && flight.result.critterPath
+        ? Math.max(0, Math.min(flight.result.critterPath.length - 1, Math.floor(tFlight * (flight.result.critterPath.length - 1))))
+        : 0;
+      const cx = flight && flight.result.critterPath ? flight.result.critterPath[idx].x : activeCritter.x;
+      const cdir = flight && flight.result.critterPath ? flight.result.critterPath[idx].dir : activeCritter.dir;
+      const hitSec = flight && flight.result.critterHit && tFlight >= flight.result.critterHitAt
+        ? Math.max(0, (now - flight.start - flight.result.critterHitAt * ROLL_MS) / 1000)
+        : 0;
+      const px = activeCritter.type === 'reindeer'
+        ? (activeCritter.side === 'left' ? laneX(0, L.CRITTER_Y) - 6 : laneX(1, L.CRITTER_Y) + 6)
+        : laneX(cx, L.CRITTER_Y);
+      const py = laneY(L.CRITTER_Y);
+      const hop = reducedMotion ? 0 : Math.abs(Math.sin(now * 0.01)) * 6;
+
+      if (activeCritter.type === 'frog') {
+        drawFrog(px, py, cdir, hop, hitSec);
+        if (hitSec > 0 && hitSec < 0.85) drawSpeechBubble(px, py - 22, 'BOING! RIBBIT!', BOT_Y + 8);
+      } else if (activeCritter.type === 'bunny') {
+        drawBunny(px, py, cdir, hop * 1.2, hitSec);
+        if (hitSec > 0 && hitSec < 0.85) drawSpeechBubble(px, py - 22, 'HOP! WHEEE!', BOT_Y + 8);
+      } else {
+        drawReindeer(px, py, activeCritter.side, hitSec);
+        if (hitSec > 0 && hitSec < 1.1) drawSpeechBubble(px, py - 30, 'HEY! MY ANTLERS!', BOT_Y + 8);
+      }
+    }
+
+    // Rolling bowling ball in alley cam (exits into pit once tFlight === 1).
+    if (flight && ballPos && tFlight < 1) {
+      const r = Math.max(5.5, 11.5 * depthScale(Math.min(1, ballPos.y)));
+      drawBowlingBall(laneX(ballPos.x, ballPos.y), laneY(ballPos.y), r);
+    }
+
+    // Santa Claus seen from behind at the bottom of the alley!
+    const santaAim = flight ? flight.aim : (curAim !== null ? curAim : 0.5);
+    const santaX = laneX(Math.max(0.18, Math.min(0.82, santaAim)), 0);
+    drawSanta(santaX, laneY(0) + 27, flight ? tFlight : 0, phase !== 'rolling');
+
+    ctx.restore();
+  }
+
+  function draw(now, dtSec) {
+    ctx.clearRect(0, 0, W, H);
+
+    if (liveCritter && phase === 'aim') {
+      liveCritter = L.advanceCritter(liveCritter, dtSec);
+    }
+
+    const aimElapsed = Math.max(0, now - phaseT);
+    const curAim = phase === 'aim' ? L.aimFromSweep(L.sweep(aimElapsed, AIM_PERIOD)) : null;
+
+    const tFlight = flight ? Math.max(0, Math.min(1, (now - flight.start) / ROLL_MS)) : 0;
+    const settleProgress = flight && now - flight.start > ROLL_MS
+      ? Math.min(1, (now - flight.start - ROLL_MS) / SETTLE_MS)
+      : 0;
+
+    let ballPos = null;
+    if (flight) {
+      const path = flight.result.path;
+      const idx = Math.max(0, Math.min(path.length - 1, Math.floor(tFlight * (path.length - 1))));
+      ballPos = path[idx];
+
+      if (ballPos.gutter && !flight.playedGutter) {
+        flight.playedGutter = true;
+        sfxGutter();
+      }
+      if (flight.result.dodgedPin && !flight.playedDodge && tFlight >= flight.result.dodgedPin.at) {
+        flight.playedDodge = true;
+        sfxBoing();
+      }
+      if (flight.result.critterHit && !flight.playedCritter && tFlight >= flight.result.critterHitAt) {
+        flight.playedCritter = true;
+        const c = flight.result.critter;
+        if (c && c.type === 'reindeer') sfxReindeer();
+        else sfxBoing();
+        const cp = flight.result.critterPath[idx];
+        spawnBurst(laneX(cp.x, L.CRITTER_Y), laneY(L.CRITTER_Y), 10, false);
+      }
+      for (const imp of flight.result.impacts) {
+        if (tFlight >= imp.t && !flight.playedImpacts.has(imp.id)) {
+          flight.playedImpacts.add(imp.id);
+          if (flight.playedImpacts.size <= 4) sfxPinHit(flight.playedImpacts.size);
+          spawnBurst(pinCamX(imp.x, imp.y), pinCamY(imp.y), 7, false);
+        }
+      }
+    }
+
+    const impactMap = new Map();
+    if (flight) for (const imp of flight.result.impacts) impactMap.set(imp.id, imp);
+    const showFreshRack = flight && flight.result.rackReset && settleProgress > 0.5;
+    const pinsToDraw = (showFreshRack ? game.pins : (flight ? flight.prePins : game.pins))
+      .slice()
+      .sort((a, b) => b.y - a.y);
+    const dancing = now < danceUntil;
+
+    drawTopPinCam(now, pinsToDraw, impactMap, showFreshRack, tFlight, settleProgress, ballPos, dancing, aimElapsed);
+    drawBottomAlleyCam(now, dtSec, curAim, pinsToDraw, impactMap, showFreshRack, tFlight, settleProgress, ballPos, dancing);
+    drawDivider();
+
+    // Celebration & impact snow particles (drawn across both views).
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const pt = particles[i];
+      pt.life += dtSec;
+      if (pt.life >= pt.maxLife) { particles.splice(i, 1); continue; }
+      pt.x += pt.vx * dtSec;
+      pt.y += pt.vy * dtSec;
+      pt.vy += 120 * dtSec;
+      ctx.save();
+      ctx.globalAlpha = 1 - pt.life / pt.maxLife;
+      ctx.fillStyle = pt.color;
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
+    // Event callout banner cleanly centered over the split divider!
+    if (banner && now < banner.until) {
+      ctx.save();
+      ctx.font = '800 28px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = 'rgba(11, 22, 48, 0.92)';
+      ctx.strokeText(banner.text, W / 2, TOP_H + DIV_H / 2);
+      ctx.fillStyle = banner.color;
+      ctx.fillText(banner.text, W / 2, TOP_H + DIV_H / 2);
+      ctx.restore();
+    }
+  }
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dtSec = Math.min(0.05, Math.max(0, (now - lastFrameNow) / 1000));
+    lastFrameNow = now;
+    if (flight && now - flight.start >= ROLL_MS + SETTLE_MS) finishRoll();
+    draw(now, dtSec);
+  }
+
+  function toggleMute() {
+    muted = !muted;
+    muteBtn.setAttribute('aria-pressed', String(muted));
+    muteBtn.textContent = muted ? '🔇 Muted' : '🔊 Sound';
+    muteBtn.blur();
+  }
+
+  startBtn.addEventListener('click', () => tap());
+  actionBtn.addEventListener('click', () => { tap(); actionBtn.blur(); });
+  muteBtn.addEventListener('click', toggleMute);
+  canvas.addEventListener('pointerdown', e => { e.preventDefault(); tap(); });
+  document.addEventListener('keydown', e => {
+    if (e.repeat) return;
+    if (e.code === 'KeyM') {
+      e.preventDefault();
+      toggleMute();
+      return;
+    }
+    if (e.code === 'Space' || e.code === 'Enter') {
+      if (e.code === 'Enter' && e.target && e.target.closest('a, #mute')) return;
+      e.preventDefault();
+      tap();
+    }
+  });
+
+  updateHud();
+  draw(performance.now(), 0);
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
