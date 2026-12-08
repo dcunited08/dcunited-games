@@ -174,6 +174,12 @@ export class Renderer {
       return;
     }
 
+    if (match.state === STATES.GAME_OVER) {
+      this.drawGameOverScene(ctx, match, timeSec);
+      ctx.restore();
+      return;
+    }
+
     this.drawSkyAndOcean(ctx, match.round, timeSec);
     this.drawIceberg(ctx, timeSec, iceberg);
     this.drawSternSharks(ctx, match, timeSec);
@@ -184,8 +190,10 @@ export class Renderer {
     }
 
     this.drawElves(ctx, match, timeSec);
+    this.drawInterruptionOverlay(ctx, match);
     this.drawForegroundDecor(ctx, match);
     this.drawParticles(ctx);
+    this.drawSpeechBubble(ctx, match, timeSec);
 
     // HUD chrome
     this.drawMinimap(ctx, match);
@@ -193,6 +201,194 @@ export class Renderer {
     this.drawCruiseShipAndScoreboard(ctx, match);
     this.drawControlPod(ctx, match);
     this.drawBannersAndPrompts(ctx, match, timeSec);
+
+    ctx.restore();
+  }
+
+  drawGameOverScene(ctx, match, timeSec) {
+    this.drawSkyAndOcean(ctx, 1, timeSec);
+
+    // Tropical beach celebration foreground
+    ctx.fillStyle = '#F5D687';
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(0, 385);
+    ctx.quadraticCurveTo(400, 345, CANVAS_W, 390);
+    ctx.lineTo(CANVAS_W, CANVAS_H);
+    ctx.lineTo(0, CANVAS_H);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Left & right swaying palm trees
+    const sway = Math.sin(timeSec * 1.8) * 6;
+    for (const [bx, dir] of [
+      [78, 1],
+      [722, -1],
+    ]) {
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 14;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(bx, 560);
+      ctx.quadraticCurveTo(bx + dir * 24, 420, bx + dir * 48 + sway, 250);
+      ctx.stroke();
+      ctx.strokeStyle = '#9A6331';
+      ctx.lineWidth = 10;
+      ctx.stroke();
+
+      const tx = bx + dir * 48 + sway;
+      const ty = 250;
+      ctx.fillStyle = '#1F8A44';
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 2;
+      for (const ang of [-2.4, -1.6, -0.7, 0.2, 0.9]) {
+        ctx.save();
+        ctx.translate(tx, ty);
+        ctx.rotate(ang);
+        ctx.beginPath();
+        ctx.ellipse(46, 0, 48, 13, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // Father Christmas (wreath) vs. Unemployed portraits flanking the Game Over modal
+    const santaWon = match.winner === 'santa';
+    this.drawEndPortrait(ctx, 178, 228, 'santa', santaWon);
+    this.drawEndPortrait(ctx, 622, 228, 'dingle', !santaWon);
+
+    // Celebrating elves cheering on the beach!
+    const cheerElves = [
+      { x: 250, y: 540, ownerId: 'santa', phase: 0 },
+      { x: 350, y: 552, ownerId: 'santa', phase: 1.5 },
+      { x: 450, y: 552, ownerId: 'dingle', phase: 2.6 },
+      { x: 550, y: 540, ownerId: 'dingle', phase: 4.0 },
+    ];
+    for (const ce of cheerElves) {
+      const hop = Math.abs(Math.sin(timeSec * 5 + ce.phase)) * 18;
+      this.drawCartoonElfSprite(
+        ctx,
+        ce.x,
+        ce.y - hop,
+        0.9,
+        { ownerId: ce.ownerId, multiplier: 1 },
+        timeSec,
+        'teetering',
+        0,
+        false
+      );
+    }
+  }
+
+  drawEndPortrait(ctx, cx, cy, who, isWinner) {
+    const isSanta = who === 'santa';
+    ctx.save();
+    ctx.translate(cx, cy);
+
+    // Portrait plaque
+    ctx.fillStyle = '#FFFDF5';
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 3;
+    roundRectPath(ctx, -84, -98, 168, 196, 14);
+    ctx.fill();
+    ctx.stroke();
+
+    // Background circle
+    ctx.fillStyle = isWinner ? '#DCFCE7' : '#F1F5F9';
+    ctx.beginPath();
+    ctx.arc(0, -14, 58, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Winner's Father Christmas holly wreath
+    if (isWinner) {
+      ctx.strokeStyle = '#15803D';
+      ctx.lineWidth = 11;
+      ctx.beginPath();
+      ctx.arc(0, -14, 62, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#DC2626';
+      for (let i = 0; i < 8; i++) {
+        const a = (Math.PI * 2 * i) / 8;
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * 62, -14 + Math.sin(a) * 62, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Character bust (Santa vs Dingle)
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2;
+    ctx.fillStyle = isSanta ? PALETTE.santaJacket : PALETTE.dingleJacket;
+    ctx.beginPath();
+    ctx.arc(0, 32, 34, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Face
+    ctx.fillStyle = PALETTE.elfSkin;
+    ctx.beginPath();
+    ctx.arc(0, -12, 26, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Beard (Santa bushy white, Dingle scruffy gray)
+    ctx.fillStyle = isSanta ? '#FFFFFF' : '#CBD5E1';
+    ctx.beginPath();
+    ctx.arc(0, 2, 23, 0.1 * Math.PI, 0.9 * Math.PI);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Hat
+    ctx.fillStyle = isSanta ? PALETTE.santaJacket : '#2C4968';
+    ctx.beginPath();
+    ctx.arc(0, -24, 24, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Eyes & expression (happy winner vs grumpy loser)
+    ctx.fillStyle = '#1A1A1A';
+    ctx.beginPath();
+    ctx.arc(-9, -16, 3, 0, Math.PI * 2);
+    ctx.arc(9, -16, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    if (isWinner) {
+      ctx.arc(0, -8, 8, 0.1 * Math.PI, 0.9 * Math.PI);
+    } else {
+      ctx.arc(0, 0, 8, 1.15 * Math.PI, 1.85 * Math.PI);
+    }
+    ctx.stroke();
+
+    // Status ribbon at bottom of portrait
+    ctx.fillStyle = isWinner ? '#15803D' : '#B91C1C';
+    roundRectPath(ctx, -74, 58, 148, 28, 6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '900 12px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(isWinner ? 'FATHER CHRISTMAS' : 'UNEMPLOYED', 0, 72);
+
+    // Diagonal red stamp on loser
+    if (!isWinner) {
+      ctx.save();
+      ctx.rotate(-0.28);
+      ctx.strokeStyle = 'rgba(185, 28, 28, 0.85)';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(-58, -28, 116, 26);
+      ctx.fillStyle = 'rgba(185, 28, 28, 0.9)';
+      ctx.font = '900 14px system-ui, sans-serif';
+      ctx.fillText('UNEMPLOYED', 0, -15);
+      ctx.restore();
+    }
 
     ctx.restore();
   }
@@ -907,7 +1103,7 @@ export class Renderer {
       } else if (elf.status === 'side_fall') {
         this.drawSideFallElf(ctx, elf, match.camY);
       } else if (isEntrance) {
-        this.drawElevatorElf(ctx, elf, match);
+        this.drawElevatorElf(ctx, elf, match, timeSec);
       } else {
         const stretch =
           match.state === STATES.PLAYER_AIM_AND_LAUNCH &&
@@ -915,18 +1111,39 @@ export class Renderer {
           elf.id === match.activeElfId
             ? computeOscillation(match.powerPhase)
             : 0;
-        this.drawDeckElf(ctx, elf, match.camY, timeSec, stretch, isScoringFocus);
+        const activeGag =
+          elf.id === match.activeElfId &&
+          match.state === STATES.PLAYER_AIM_AND_LAUNCH &&
+          match.aimStep === AIM_STEPS.GRAB
+            ? match.activeGag
+            : null;
+        this.drawDeckElf(ctx, elf, match.camY, timeSec, stretch, isScoringFocus, activeGag);
       }
     }
   }
 
-  drawElevatorElf(ctx, elf, match) {
-    const progress = clamp(match.stateTimer / ELF_ENTRANCE_DURATION, 0, 1);
+  drawElevatorElf(ctx, elf, match, timeSec) {
     const p = projectDeckPoint(elf.x, elf.y, match.camY, CANVAS_W, CANVAS_H);
     const s = p.scale;
+    const intr = match.activeInterruption;
+
+    let liftProgress;
+    let squashY = 1;
+    if (intr && intr.id === 'elevator_snag') {
+      const t = clamp(intr.timer / intr.durationSec, 0, 1);
+      // Rise to 60%, stutter twice, then drop back down the shaft!
+      if (t < 0.28) liftProgress = (t / 0.28) * 0.62;
+      else if (t < 0.72) liftProgress = 0.62 + Math.sin((t - 0.28) * Math.PI * 6) * 0.09;
+      else liftProgress = Math.max(0, 0.62 * (1 - (t - 0.72) / 0.28));
+    } else if (intr && intr.id === 'falling_moai') {
+      liftProgress = 1;
+      if (intr.timer >= 0.4) squashY = 0.22;
+    } else {
+      liftProgress = clamp(match.stateTimer / ELF_ENTRANCE_DURATION, 0, 1);
+    }
 
     // Dual silver elevator poles rising from hatch
-    const poleH = 85 * s * Math.min(1, progress * 1.4);
+    const poleH = 85 * s * Math.min(1, liftProgress * 1.3);
     ctx.strokeStyle = PALETTE.outline;
     ctx.lineWidth = 5;
     for (const dx of [-18 * s, 18 * s]) {
@@ -944,10 +1161,25 @@ export class Renderer {
     // Clip below hatch lip so elf visibly rises out of floor
     ctx.save();
     ctx.beginPath();
-    ctx.rect(0, 0, CANVAS_W, p.screenY + 6);
+    ctx.rect(0, 0, CANVAS_W, p.screenY + 8);
     ctx.clip();
-    const liftOffset = (1 - Math.min(1, progress * 1.25)) * 75 * s;
-    this.drawCartoonElfSprite(ctx, p.screenX, p.screenY + liftOffset, s, elf, 0, 'standing', 0, false);
+    const liftOffset = (1 - Math.min(1, liftProgress * 1.2)) * 75 * s;
+    ctx.save();
+    ctx.translate(p.screenX, p.screenY + liftOffset);
+    ctx.scale(1, squashY);
+    this.drawCartoonElfSprite(
+      ctx,
+      0,
+      0,
+      s,
+      elf,
+      timeSec,
+      'standing',
+      0,
+      false,
+      !intr ? match.activeGag : null
+    );
+    ctx.restore();
     ctx.restore();
   }
 
@@ -1033,7 +1265,7 @@ export class Renderer {
     }
   }
 
-  drawDeckElf(ctx, elf, camY, timeSec, stretch, showScorePlacard) {
+  drawDeckElf(ctx, elf, camY, timeSec, stretch, showScorePlacard, activeGag = null) {
     const p = projectDeckPoint(elf.x, elf.y, camY, CANVAS_W, CANVAS_H);
     const s = p.scale;
 
@@ -1064,11 +1296,16 @@ export class Renderer {
       timeSec,
       elf.pose,
       stretch,
-      showScorePlacard
+      showScorePlacard,
+      activeGag
     );
   }
 
-  drawCartoonElfSprite(ctx, sx, sy, s, elf, timeSec, pose, stretch, showScorePlacard) {
+  drawCartoonElfSprite(ctx, sx, sy, s, elf, timeSec, pose, stretch, showScorePlacard, activeGag = null) {
+    const skinColor = elf.skinHex || (elf.variant === 'sunburned' ? '#E05A47' : PALETTE.elfSkin);
+    const isHairy = elf.variant === 'hairy' || elf.overlay === 'thick_body_hair';
+    const isCensored = elf.variant === 'censored' || elf.overlay === 'pixelated_censor_bar';
+    const isSunburned = elf.variant === 'sunburned';
     const briefsColor =
       elf.multiplier > 1
         ? PALETTE.multiplierYellow
@@ -1088,19 +1325,48 @@ export class Renderer {
       ctx.rotate(wobble);
 
       // Torso stretched forward
-      ctx.fillStyle = PALETTE.elfSkin;
+      ctx.fillStyle = skinColor;
       roundRectPath(ctx, -15, -24, 30, 26, 10);
       ctx.fill();
       ctx.stroke();
 
-      // Team-colored briefs (stretching during slingshot!)
-      ctx.fillStyle = briefsColor;
-      roundRectPath(ctx, -15, -10, 30, 14 + stretch * 8, 6);
-      ctx.fill();
-      ctx.stroke();
+      // Thick dark back hair for hairy variant
+      if (isHairy) {
+        ctx.strokeStyle = '#3B281E';
+        ctx.lineWidth = 1.6;
+        for (const hy of [-20, -15]) {
+          ctx.beginPath();
+          ctx.moveTo(-9, hy);
+          ctx.lineTo(-4, hy + 2);
+          ctx.lineTo(0, hy - 1);
+          ctx.lineTo(5, hy + 2);
+          ctx.lineTo(9, hy);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = PALETTE.outline;
+        ctx.lineWidth = 2;
+      }
+
+      // Censored variant: pixelated censor bar snaps over backside on slide!
+      if (isCensored && pose === 'sliding') {
+        const pxColors = ['#F6C8B0', '#E5B298', '#D89E82', '#F2C1A7'];
+        for (let r = 0; r < 3; r++) {
+          for (let c = 0; c < 6; c++) {
+            ctx.fillStyle = pxColors[(r * 3 + c) % pxColors.length];
+            ctx.fillRect(-15 + c * 5, -10 + r * 5, 5, 5);
+          }
+        }
+        ctx.strokeRect(-15, -10, 30, 15);
+      } else {
+        // Team-colored (or yellow multiplier) briefs stretching during slingshot
+        ctx.fillStyle = briefsColor;
+        roundRectPath(ctx, -15, -10, 30, 14 + stretch * 8, 6);
+        ctx.fill();
+        ctx.stroke();
+      }
 
       // Outstretched arms
-      ctx.fillStyle = PALETTE.elfSkin;
+      ctx.fillStyle = skinColor;
       roundRectPath(ctx, -25, -26, 11, 7, 3);
       ctx.fill();
       ctx.stroke();
@@ -1109,7 +1375,7 @@ export class Renderer {
       ctx.stroke();
 
       // Head peeking up forward
-      ctx.fillStyle = PALETTE.elfSkin;
+      ctx.fillStyle = skinColor;
       ctx.beginPath();
       ctx.arc(0, -30, 11, 0, Math.PI * 2);
       ctx.fill();
@@ -1126,8 +1392,8 @@ export class Renderer {
       ctx.fill();
       ctx.stroke();
 
-      // Green elf cap
-      ctx.fillStyle = '#1F8A44';
+      // Elf cap
+      ctx.fillStyle = elf.ownerId === 'santa' ? '#1F8A44' : '#2D6BA8';
       ctx.beginPath();
       ctx.moveTo(-11, -34);
       ctx.quadraticCurveTo(0, -52, 12, -34);
@@ -1135,13 +1401,41 @@ export class Renderer {
       ctx.fill();
       ctx.stroke();
     } else {
-      // Standing or 400-edge frantic teetering pose
-      const teeterTilt = pose === 'teetering' ? Math.sin(timeSec * 14) * 0.24 : 0;
-      const armWave = pose === 'teetering' ? Math.sin(timeSec * 18) * 18 : 0;
+      // Standing, dancing, or 400-edge frantic teetering pose
+      const isDancing = activeGag && activeGag.id === 'dance_chant';
+      const teeterTilt =
+        pose === 'teetering'
+          ? Math.sin(timeSec * 14) * 0.24
+          : isDancing
+            ? Math.sin(timeSec * 12) * 0.14
+            : 0;
+      const danceBounce = isDancing ? Math.abs(Math.sin(timeSec * 10)) * 6 : 0;
+      const armWave =
+        pose === 'teetering'
+          ? Math.sin(timeSec * 18) * 18
+          : isDancing
+            ? Math.sin(timeSec * 12) * 12
+            : 0;
+
+      ctx.translate(0, -danceBounce);
       ctx.rotate(teeterTilt);
 
+      // Porcelain toilet prop behind elf!
+      if (activeGag && activeGag.prop === 'porcelain_toilet') {
+        ctx.fillStyle = '#FFFFFF';
+        roundRectPath(ctx, -18, -36, 36, 16, 4);
+        ctx.fill();
+        ctx.stroke();
+        roundRectPath(ctx, -16, -20, 32, 14, 6);
+        ctx.fill();
+        ctx.stroke();
+        roundRectPath(ctx, -10, -8, 20, 8, 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
       // Legs
-      ctx.fillStyle = PALETTE.elfSkin;
+      ctx.fillStyle = skinColor;
       roundRectPath(ctx, -10, -18, 7, 18, 3);
       ctx.fill();
       ctx.stroke();
@@ -1159,10 +1453,27 @@ export class Renderer {
       ctx.stroke();
 
       // Torso
-      ctx.fillStyle = PALETTE.elfSkin;
+      ctx.fillStyle = skinColor;
       roundRectPath(ctx, -13, -42, 26, 26, 8);
       ctx.fill();
       ctx.stroke();
+
+      // Thick dark chest hair for hairy variant
+      if (isHairy) {
+        ctx.strokeStyle = '#3B281E';
+        ctx.lineWidth = 1.6;
+        for (const hy of [-37, -32, -28]) {
+          ctx.beginPath();
+          ctx.moveTo(-8, hy);
+          ctx.lineTo(-3, hy + 2);
+          ctx.lineTo(0, hy - 1);
+          ctx.lineTo(4, hy + 2);
+          ctx.lineTo(8, hy);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = PALETTE.outline;
+        ctx.lineWidth = 2;
+      }
 
       // Briefs
       ctx.fillStyle = briefsColor;
@@ -1170,7 +1481,7 @@ export class Renderer {
       ctx.fill();
       ctx.stroke();
 
-      // Arms (waving frantically on 400 teeter!)
+      // Arms
       ctx.strokeStyle = PALETTE.outline;
       ctx.lineWidth = 6;
       ctx.lineCap = 'round';
@@ -1180,14 +1491,14 @@ export class Renderer {
       ctx.moveTo(13, -36);
       ctx.lineTo(24, -26 + armWave);
       ctx.stroke();
-      ctx.strokeStyle = PALETTE.elfSkin;
+      ctx.strokeStyle = skinColor;
       ctx.lineWidth = 3.5;
       ctx.stroke();
 
       // Head
       ctx.strokeStyle = PALETTE.outline;
       ctx.lineWidth = 2;
-      ctx.fillStyle = PALETTE.elfSkin;
+      ctx.fillStyle = skinColor;
       ctx.beginPath();
       ctx.arc(0, -52, 12, 0, Math.PI * 2);
       ctx.fill();
@@ -1204,14 +1515,21 @@ export class Renderer {
       ctx.fill();
       ctx.stroke();
 
-      // Eyes & cheek smile
+      // Eyes & expression (pained grimace if sunburned)
       ctx.fillStyle = '#1A1A1A';
       ctx.beginPath();
       ctx.arc(-4, -54, 1.8, 0, Math.PI * 2);
       ctx.arc(4, -54, 1.8, 0, Math.PI * 2);
       ctx.fill();
       ctx.beginPath();
-      ctx.arc(0, -49, 4, 0.1 * Math.PI, 0.9 * Math.PI);
+      if (isSunburned) {
+        ctx.moveTo(-4, -47);
+        ctx.lineTo(-1, -49);
+        ctx.lineTo(2, -47);
+        ctx.lineTo(5, -49);
+      } else {
+        ctx.arc(0, -49, 4, 0.1 * Math.PI, 0.9 * Math.PI);
+      }
       ctx.stroke();
 
       // Classic elf hat
@@ -1222,6 +1540,11 @@ export class Renderer {
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
+
+      // Pre-launch idle gag props!
+      if (activeGag) {
+        this.drawElfGagProp(ctx, activeGag, timeSec);
+      }
 
       // Score placard raised during ROUND_SCORING
       if (showScorePlacard) {
@@ -1251,6 +1574,218 @@ export class Renderer {
       }
     }
 
+    ctx.restore();
+  }
+
+  drawElfGagProp(ctx, gag, timeSec) {
+    ctx.save();
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 1.8;
+
+    if (gag.prop === 'green_hula_hoop') {
+      const shiftX = Math.sin(timeSec * 14) * 8;
+      ctx.strokeStyle = '#22C55E';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.ellipse(shiftX, -22, 24, 6, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (gag.prop === 'flip_phone') {
+      ctx.fillStyle = '#334155';
+      roundRectPath(ctx, 14, -56, 7, 13, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(19, -56);
+      ctx.lineTo(22, -64);
+      ctx.stroke();
+    } else if (gag.prop === 'boombox_and_mic') {
+      ctx.fillStyle = '#334155';
+      roundRectPath(ctx, -38, -46, 22, 14, 3);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#94A3B8';
+      ctx.beginPath();
+      ctx.arc(-32, -39, 4, 0, Math.PI * 2);
+      ctx.arc(-22, -39, 4, 0, Math.PI * 2);
+      ctx.fill();
+      // Mic in right hand
+      ctx.fillStyle = '#1E293B';
+      ctx.beginPath();
+      ctx.arc(24, -34, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else if (gag.prop === 'porcelain_toilet') {
+      // Magazine held open in front
+      ctx.fillStyle = '#EF4444';
+      roundRectPath(ctx, -11, -35, 22, 14, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(-8, -32, 16, 4);
+    } else if (gag.prop === 'flower_lei') {
+      const colors = ['#F472B6', '#FACC15', '#FB923C', '#A855F7', '#F472B6'];
+      colors.forEach((col, i) => {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.arc(-10 + i * 5, -40 + Math.abs(i - 2) * 2, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      });
+    } else if (gag.prop === 'two_crabs') {
+      for (const cx of [-26, 26]) {
+        ctx.fillStyle = '#DC2626';
+        ctx.beginPath();
+        ctx.ellipse(cx, -32, 7, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    } else if (gag.prop === 'protest_sign' && gag.text) {
+      ctx.font = '900 8.5px system-ui, sans-serif';
+      const signW = Math.max(118, ctx.measureText(gag.text).width + 18);
+      ctx.fillStyle = '#8B5A2B';
+      ctx.fillRect(19, -98, 4, 72);
+      ctx.fillStyle = '#FFFDF5';
+      roundRectPath(ctx, -signW / 2 + 3, -124, signW, 30, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#B91C1C';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(gag.text, 3, -109);
+    }
+
+    ctx.restore();
+  }
+
+  drawInterruptionOverlay(ctx, match) {
+    const intr = match.activeInterruption;
+    if (!intr || intr.id !== 'falling_moai') return;
+
+    const p = projectDeckPoint(150, 30, match.camY, CANVAS_W, CANVAS_H);
+    const t = intr.timer;
+
+    // 0..0.4s: drops vertically from top of screen; 0.4..1.2s: sits on elf ("Hi there.");
+    // 1.2..2.6s: giant cartoon hand descends, pinches Moai, and lifts it off-screen!
+    let moaiY;
+    let handY = -200;
+    if (t < 0.4) {
+      const k = t / 0.4;
+      moaiY = -120 + (p.screenY - 12 - -120) * (k * k);
+    } else if (t < 1.2) {
+      moaiY = p.screenY - 12;
+    } else if (t < 1.75) {
+      const k = (t - 1.2) / 0.55;
+      moaiY = p.screenY - 12;
+      handY = -120 + (moaiY - 90 - -120) * k;
+    } else {
+      const k = clamp((t - 1.75) / 0.85, 0, 1);
+      moaiY = p.screenY - 12 - k * 560;
+      handY = moaiY - 90;
+    }
+
+    ctx.save();
+    // Carved gray Easter Island Moai head
+    ctx.translate(p.screenX, moaiY);
+    ctx.fillStyle = '#8C9298';
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-42, 0);
+    ctx.lineTo(-34, -120);
+    ctx.lineTo(34, -120);
+    ctx.lineTo(42, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Heavy brow ridge, long nose, and stoic mouth
+    ctx.fillStyle = '#6E747A';
+    ctx.fillRect(-30, -98, 60, 12);
+    ctx.strokeRect(-30, -98, 60, 12);
+    ctx.fillStyle = '#7D838A';
+    ctx.beginPath();
+    ctx.moveTo(-8, -86);
+    ctx.lineTo(8, -86);
+    ctx.lineTo(13, -44);
+    ctx.lineTo(-13, -44);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-18, -24);
+    ctx.lineTo(18, -24);
+    ctx.stroke();
+    ctx.restore();
+
+    // Giant cartoon gloved hand descending to pluck Moai away!
+    if (t >= 1.2) {
+      ctx.save();
+      ctx.translate(p.screenX, handY);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 3;
+      // Forearm cuff extending to top of canvas
+      ctx.fillRect(-26, -340, 52, 290);
+      ctx.strokeRect(-26, -340, 52, 290);
+      // Giant pinching fingers
+      roundRectPath(ctx, -44, -55, 88, 66, 22);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-14, -10);
+      ctx.lineTo(-14, -44);
+      ctx.moveTo(14, -10);
+      ctx.lineTo(14, -44);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  drawSpeechBubble(ctx, match, timeSec) {
+    const bubble = match.speechBubble;
+    if (!bubble || !bubble.text) return;
+    const elf = match.elves.find((e) => e.id === bubble.elfId && e.status !== 'removed');
+    if (!elf) return;
+
+    const p = projectDeckPoint(elf.x, elf.y, match.camY, CANVAS_W, CANVAS_H);
+    const bx = clamp(p.screenX, 145, CANVAS_W - 145);
+    const by = clamp(p.screenY - 98 * Math.max(0.7, p.scale), 205, 470);
+
+    ctx.save();
+    // Comical green fart puff behind elf on rare fart gag!
+    if (bubble.isFart) {
+      const puff = 1 + Math.sin(timeSec * 8) * 0.15;
+      ctx.fillStyle = 'rgba(132, 204, 22, 0.55)';
+      ctx.beginPath();
+      ctx.arc(p.screenX - 16 * p.scale, p.screenY - 12 * p.scale, 14 * p.scale * puff, 0, Math.PI * 2);
+      ctx.arc(p.screenX + 12 * p.scale, p.screenY - 18 * p.scale, 11 * p.scale * puff, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.font = '800 12px system-ui, sans-serif';
+    const textW = Math.min(260, Math.max(96, ctx.measureText(bubble.text).width + 26));
+    const bh = 30;
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2;
+    roundRectPath(ctx, bx - textW / 2, by - bh / 2, textW, bh, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    // Pointer tail
+    ctx.beginPath();
+    ctx.moveTo(bx - 7, by + bh / 2 - 1);
+    ctx.lineTo(bx, by + bh / 2 + 10);
+    ctx.lineTo(bx + 7, by + bh / 2 - 1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#1A1A1A';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(bubble.text, bx, by);
     ctx.restore();
   }
 

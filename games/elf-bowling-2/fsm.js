@@ -1,6 +1,6 @@
 // Pure Finite State Machine and match controller for Elves in Paradise: Elf Bowling 2.
-// Drives Title -> Coin Toss -> Round Intro -> Elf Entrance -> Aim & Launch (Human or AI)
-// -> Physics -> Resolution -> Scoring -> Game Over.
+// Drives Title -> Coin Toss -> Round Intro -> Elf Entrance (with gags & interruptions)
+// -> Aim & Launch (Human or AI) -> Physics -> Resolution -> Scoring -> Game Over.
 
 import {
   LAUNCH_X,
@@ -13,6 +13,15 @@ import {
   clamp,
 } from './physics.js';
 import { planDingleShot } from './ai.js';
+import {
+  DEFAULT_GAGS,
+  pickElfVariant,
+  rollRandomInterruption,
+  rollPreLaunchGag,
+  pickLaunchQuip,
+  pickCollisionQuip,
+  pickLandingReaction,
+} from './gags.js';
 
 export const STATES = {
   TITLE_SCREEN: 'TITLE_SCREEN',
@@ -35,7 +44,7 @@ export const AIM_STEPS = {
 export const COIN_TOSS_DURATION = 2.2;
 export const ROUND_INTRO_DURATION = 2.0;
 export const ELF_ENTRANCE_DURATION = 1.1;
-export const TURN_RESOLUTION_DURATION = 0.85;
+export const TURN_RESOLUTION_DURATION = 0.95;
 export const SCORING_ELF_DURATION = 1.0;
 export const SCORING_EMPTY_DURATION = 1.4;
 export const AIM_SWEEP_SPEED = 0.95;   // half-cycles per second
@@ -107,6 +116,12 @@ export function createMatchState() {
     lockedPower: 0,
     aiPlan: null,
     aiStepTimer: 0,
+    gagsData: DEFAULT_GAGS,
+    classicChaos: false,
+    activeGag: null,
+    activeInterruption: null,
+    entranceDuration: ELF_ENTRANCE_DURATION,
+    speechBubble: null,
     coinToss: {
       phase: 'choose', // 'choose' | 'animating' | 'done'
       call: null,      // 'heads' | 'tails'
@@ -143,6 +158,9 @@ function setupRound(match, round, secondPlayer, isSuddenDeath, rng = Math.random
   match.activeElfId = null;
   match.aiPlan = null;
   match.aiStepTimer = 0;
+  match.activeGag = null;
+  match.activeInterruption = null;
+  match.speechBubble = null;
   match.camY = 0;
   match.state = STATES.ROUND_INTRO;
   match.stateTimer = 0;
@@ -159,6 +177,9 @@ export function startCoinToss(match, mode = '1p') {
   match.collisions = [];
   match.elves = [];
   match.activeElfId = null;
+  match.activeGag = null;
+  match.activeInterruption = null;
+  match.speechBubble = null;
   match.camY = 0;
   match.state = STATES.COIN_TOSS;
   match.stateTimer = 0;
@@ -205,11 +226,12 @@ export function startMatch(match, mode = '2p', round1SecondPlayer = 'dingle', rn
   return match;
 }
 
-function beginElfEntrance(match) {
+function beginElfEntrance(match, rng = Math.random, allowInterruption = true) {
   const player = match.activePlayer;
   const multSlot = match.roundMultipliers[player];
   const throwIdx = match.throwsTaken[player];
   const multiplier = multSlot && multSlot.throwIndex === throwIdx ? multSlot.multiplier : 1;
+  const variant = pickElfVariant(match.gagsData, rng);
 
   const elf = createElf({
     id: match.nextElfId++,
@@ -217,13 +239,57 @@ function beginElfEntrance(match) {
     x: LAUNCH_X,
     y: LAUNCH_Y,
     multiplier,
+    variant: variant.id,
   });
+  elf.skinHex = variant.skin_hex;
+  elf.overlay = variant.overlay;
+
   match.elves.push(elf);
   match.activeElfId = elf.id;
   match.camY = 0;
   match.state = STATES.ELF_ENTRANCE;
   match.stateTimer = 0;
   match.bannerText = '';
+  match.activeGag = null;
+  match.activeInterruption = null;
+  match.speechBubble = null;
+  match.entranceDuration = ELF_ENTRANCE_DURATION;
+
+  // Roll random slapstick interruption on non-multiplier turns
+  if (allowInterruption && multiplier === 1) {
+    const interruption = rollRandomInterruption(match.gagsData, rng);
+    if (interruption) {
+      match.activeInterruption = {
+        id: interruption.id,
+        timer: 0,
+        durationSec: (interruption.duration_ms || 2000) / 1000,
+        quip: interruption.quip || null,
+        forfeit: Boolean(interruption.forfeit_in_classic_chaos),
+        thudEmitted: false,
+      };
+      match.statusMessage =
+        interruption.id === 'elevator_snag' ? 'Uh-oh! Elevator snag!' : 'Look out above!!';
+      return interruption.id === 'elevator_snag' ? 'elevator_snag' : 'moai_whistle';
+    }
+  }
+
+  // Roll skippable pre-launch idle gag on normal turns
+  if (multiplier === 1 && !isAiTurn(match)) {
+    const gag = rollPreLaunchGag(match.gagsData, rng);
+    if (gag) {
+      match.activeGag = gag;
+      match.entranceDuration = Math.max(ELF_ENTRANCE_DURATION, gag.durationSec);
+      if (gag.quip) {
+        match.speechBubble = {
+          text: gag.quip,
+          timer: gag.durationSec,
+          elfId: elf.id,
+          isFart: false,
+        };
+      }
+    }
+  }
+
   if (multiplier > 1) {
     match.statusMessage = `${MULTIPLIER_SIGNS[multiplier]} (${multiplier}x ${player === 'santa' ? 'Santa' : 'Dingle'})`;
   } else if (isAiTurn(match)) {
@@ -231,6 +297,7 @@ function beginElfEntrance(match) {
   } else {
     match.statusMessage = `${player === 'santa' ? 'Santa' : 'Dingle'}'s turn — click elf or press Space`;
   }
+  return 'elevator';
 }
 
 function enterAimAndLaunch(match, rng = Math.random) {
@@ -245,6 +312,7 @@ function enterAimAndLaunch(match, rng = Math.random) {
   if (isAiTurn(match)) {
     const activeElf = match.elves.find((e) => e.id === match.activeElfId);
     if (activeElf) activeElf.pose = 'launch_ready';
+    match.activeGag = null;
     match.aimStep = AIM_STEPS.AIM;
     match.aiPlan = planDingleShot({
       elves: match.elves.filter((e) => e.id !== match.activeElfId),
@@ -264,12 +332,21 @@ function enterAimAndLaunch(match, rng = Math.random) {
   }
 }
 
-function executeLaunch(match, aimNorm, powerNorm, events) {
+function executeLaunch(match, aimNorm, powerNorm, events, rng = Math.random) {
   const activeElf = match.elves.find((e) => e.id === match.activeElfId);
   match.lockedAim = aimNorm;
   match.lockedPower = powerNorm;
+  match.activeGag = null;
   if (activeElf) {
     launchElf(activeElf, aimNorm, powerNorm);
+    if (rng() < 0.45) {
+      match.speechBubble = {
+        text: pickLaunchQuip(match.gagsData, rng),
+        timer: 1.4,
+        elfId: activeElf.id,
+        isFart: false,
+      };
+    }
   }
   match.throwsLeft[match.activePlayer] = Math.max(0, match.throwsLeft[match.activePlayer] - 1);
   match.throwsTaken[match.activePlayer] += 1;
@@ -285,6 +362,7 @@ function enterRoundScoring(match) {
   match.scoringSubTimer = 0;
   match.scoringIndex = 0;
   match.scoringElfId = null;
+  match.speechBubble = null;
   match.bannerText = 'THE ROUND IS COMPLETE — NOW SCORING';
 
   match.scoringQueue = match.elves
@@ -318,6 +396,7 @@ function finishRoundAndAdvance(match, events, rng = Math.random) {
   match.winner = match.scores.santa > match.scores.dingle ? 'santa' : 'dingle';
   match.state = STATES.GAME_OVER;
   match.stateTimer = 0;
+  match.speechBubble = null;
   match.bannerText = 'GAME OVER';
   match.statusMessage =
     match.winner === 'santa' ? 'Santa is Father Christmas!' : 'Dingle takes the wreath!';
@@ -336,13 +415,15 @@ export function handlePrimaryAction(match, rng = Math.random) {
   }
 
   if (match.state === STATES.ROUND_INTRO) {
-    beginElfEntrance(match);
-    events.push('elevator');
+    events.push(beginElfEntrance(match, rng));
     return events;
   }
 
   if (match.state === STATES.ELF_ENTRANCE) {
-    if (!isAiTurn(match)) {
+    // Allow click/Space to skip normal entrance and pre-launch idle gags cleanly
+    if (!isAiTurn(match) && !match.activeInterruption) {
+      match.activeGag = null;
+      match.speechBubble = null;
       enterAimAndLaunch(match, rng);
     }
     return events;
@@ -353,6 +434,8 @@ export function handlePrimaryAction(match, rng = Math.random) {
 
     const activeElf = match.elves.find((e) => e.id === match.activeElfId);
     if (match.aimStep === AIM_STEPS.GRAB) {
+      match.activeGag = null;
+      match.speechBubble = null;
       match.aimStep = AIM_STEPS.AIM;
       match.aimPhase = 0;
       if (activeElf) activeElf.pose = 'launch_ready';
@@ -363,7 +446,7 @@ export function handlePrimaryAction(match, rng = Math.random) {
       match.powerPhase = 0;
       events.push('lock_aim');
     } else {
-      executeLaunch(match, match.lockedAim, computeOscillation(match.powerPhase), events);
+      executeLaunch(match, match.lockedAim, computeOscillation(match.powerPhase), events, rng);
     }
     return events;
   }
@@ -380,6 +463,11 @@ export function tickMatch(match, dt, rng = Math.random) {
   const events = [];
   match.stormTime += dt;
   match.collisions = [];
+
+  if (match.speechBubble) {
+    match.speechBubble.timer -= dt;
+    if (match.speechBubble.timer <= 0) match.speechBubble = null;
+  }
 
   if (match.state === STATES.COIN_TOSS) {
     if (match.coinToss.phase === 'animating') {
@@ -398,15 +486,47 @@ export function tickMatch(match, dt, rng = Math.random) {
   if (match.state === STATES.ROUND_INTRO) {
     match.stateTimer += dt;
     if (match.stateTimer >= ROUND_INTRO_DURATION) {
-      beginElfEntrance(match);
-      events.push('elevator');
+      events.push(beginElfEntrance(match, rng));
     }
     return events;
   }
 
   if (match.state === STATES.ELF_ENTRANCE) {
+    if (match.activeInterruption) {
+      const intr = match.activeInterruption;
+      intr.timer += dt;
+      if (intr.id === 'falling_moai' && !intr.thudEmitted && intr.timer >= 0.4) {
+        intr.thudEmitted = true;
+        events.push('moai_thud');
+        if (intr.quip) {
+          match.speechBubble = {
+            text: intr.quip,
+            timer: 1.1,
+            elfId: match.activeElfId,
+            isFart: false,
+          };
+        }
+      }
+      if (intr.timer >= intr.durationSec) {
+        const doomed = match.elves.find((e) => e.id === match.activeElfId);
+        if (doomed) doomed.status = 'removed';
+        match.activeInterruption = null;
+
+        if (intr.id === 'falling_moai' && match.classicChaos && intr.forfeit) {
+          match.throwsLeft[match.activePlayer] = Math.max(0, match.throwsLeft[match.activePlayer] - 1);
+          match.throwsTaken[match.activePlayer] += 1;
+          match.statusMessage = 'Squashed by Moai! Turn forfeited (Classic Chaos)!';
+          match.state = STATES.TURN_RESOLUTION;
+          match.stateTimer = 0;
+        } else {
+          events.push(beginElfEntrance(match, rng, false));
+        }
+      }
+      return events;
+    }
+
     match.stateTimer += dt;
-    if (match.stateTimer >= ELF_ENTRANCE_DURATION) {
+    if (match.stateTimer >= match.entranceDuration) {
       enterAimAndLaunch(match, rng);
     }
     return events;
@@ -430,7 +550,7 @@ export function tickMatch(match, dt, rng = Math.random) {
         const t = clamp(match.aiStepTimer / AI_POWER_DURATION, 0, 1);
         match.powerPhase = match.aiPlan.powerNorm * t;
         if (t >= 1) {
-          executeLaunch(match, match.aiPlan.aimNorm, match.aiPlan.powerNorm, events);
+          executeLaunch(match, match.aiPlan.aimNorm, match.aiPlan.powerNorm, events, rng);
         }
       }
       return events;
@@ -453,7 +573,15 @@ export function tickMatch(match, dt, rng = Math.random) {
     });
     match.collisions = result.collisions;
 
-    if (result.collisions.length > 0) events.push('collision');
+    if (result.collisions.length > 0) {
+      events.push('collision');
+      match.speechBubble = {
+        text: pickCollisionQuip(match.gagsData, rng),
+        timer: 1.2,
+        elfId: result.collisions[0].bId,
+        isFart: false,
+      };
+    }
     for (const ev of result.events) {
       events.push(ev.type);
     }
@@ -467,6 +595,14 @@ export function tickMatch(match, dt, rng = Math.random) {
         const multLabel = activeElf.multiplier > 1 ? ` (${activeElf.multiplier}x!)` : '';
         match.statusMessage =
           pts > 0 ? `Landed in the ${pts} zone!${multLabel}` : 'Short shot — blocker on deck!';
+        const reaction = pickLandingReaction(match.gagsData, pts, rng);
+        match.speechBubble = {
+          text: reaction.text,
+          timer: 1.2,
+          elfId: activeElf.id,
+          isFart: reaction.isFart,
+        };
+        if (reaction.isFart) events.push('fart');
       } else {
         match.statusMessage = 'Overboard!';
       }
@@ -482,11 +618,9 @@ export function tickMatch(match, dt, rng = Math.random) {
       const next = otherPlayer(match.activePlayer);
       if (match.throwsLeft[next] > 0) {
         match.activePlayer = next;
-        beginElfEntrance(match);
-        events.push('elevator');
+        events.push(beginElfEntrance(match, rng));
       } else if (match.throwsLeft[match.activePlayer] > 0) {
-        beginElfEntrance(match);
-        events.push('elevator');
+        events.push(beginElfEntrance(match, rng));
       } else {
         enterRoundScoring(match);
         events.push('round_complete');

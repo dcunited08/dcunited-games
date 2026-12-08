@@ -1,7 +1,7 @@
-// Fixed-timestep game loop (dt = 1/60s), input router, Iceberg mini-game hook,
-// Coin Toss modal, AI Dingle pacing, and localStorage stats for Elf Bowling 2 (Phase 2).
+// Fixed-timestep game loop (dt = 1/60s), input router, Web Audio synthesis,
+// data-driven gags.json loader, Iceberg mini-game, Coin Toss, AI Dingle, and stats.
 
-import { FIXED_DT } from './physics.js';
+import { FIXED_DT, MAX_LAUNCH_SPEED } from './physics.js';
 import {
   STATES,
   AIM_STEPS,
@@ -20,19 +20,27 @@ import {
   handleIcebergClick,
   getIcebergBonusRecipient,
 } from './iceberg.js';
+import { loadGagsData } from './gags.js';
+import { SoundEngine } from './audio.js';
 import { loadStats, recordMatchResult } from './storage.js';
 import { Renderer, CANVAS_W, CANVAS_H, HUD_RECTS } from './renderer.js';
 
 const canvas = document.getElementById('game');
 const renderer = new Renderer(canvas);
+const sound = new SoundEngine();
 const match = createMatchState();
 const iceberg = createIcebergState();
+
+// Asynchronously hydrate gags.json (gracefully falls back to DEFAULT_GAGS if offline)
+loadGagsData().then((data) => {
+  match.gagsData = data;
+});
 
 const titleOverlay = document.getElementById('title-overlay');
 const coinTossBar = document.getElementById('cointoss-bar');
 const coinTossChoose = document.getElementById('cointoss-choose');
 const coinTossDone = document.getElementById('cointoss-done');
-const gameOverOverlay = document.getElementById('gameover-overlay');
+const gameOverBar = document.getElementById('gameover-bar');
 const rulesOverlay = document.getElementById('rules-overlay');
 
 const btn1p = document.getElementById('btn-1p');
@@ -42,9 +50,14 @@ const btnCloseRules = document.getElementById('btn-close-rules');
 const btnHeads = document.getElementById('btn-heads');
 const btnTails = document.getElementById('btn-tails');
 const btnCoinPlay = document.getElementById('btn-coin-play');
-const btnRematch = document.getElementById('btn-rematch');
+const btnOver1p = document.getElementById('btn-over-1p');
+const btnOver2p = document.getElementById('btn-over-2p');
 const btnTitle = document.getElementById('btn-title');
 const actionBtn = document.getElementById('action');
+const muteBtn = document.getElementById('mute');
+const chaosToggle = document.getElementById('toggle-classic-chaos');
+const hideHelpToggle = document.getElementById('toggle-hide-help');
+const helpCopy = document.getElementById('help-copy');
 
 const hudTurn = document.getElementById('hud-turn');
 const hudRound = document.getElementById('hud-round');
@@ -74,15 +87,22 @@ function getCanvasCoords(ev) {
   };
 }
 
+function toggleMute() {
+  const nextMuted = !sound.muted;
+  sound.setMuted(nextMuted);
+  renderer.soundMuted = nextMuted;
+  muteBtn.setAttribute('aria-pressed', String(nextMuted));
+  muteBtn.textContent = nextMuted ? '🔇 Muted' : '🔊 Sound';
+}
+
 function syncUI() {
   const onTitle = match.state === STATES.TITLE_SCREEN;
   const onCoinToss = match.state === STATES.COIN_TOSS;
   const onGameOver = match.state === STATES.GAME_OVER;
 
   titleOverlay.hidden = !onTitle;
-  gameOverOverlay.hidden = !onGameOver;
+  gameOverBar.hidden = !onGameOver;
 
-  // Coin toss bar sits unobtrusively at bottom so the seesaw animation stays fully visible
   coinTossBar.hidden = !onCoinToss || match.coinToss.phase === 'animating';
   coinTossChoose.hidden = !(onCoinToss && match.coinToss.phase === 'choose');
   coinTossDone.hidden = !(onCoinToss && match.coinToss.phase === 'done');
@@ -154,8 +174,15 @@ function syncUI() {
     actionBtn.disabled = false;
     actionBtn.textContent = 'Continue';
   } else if (match.state === STATES.ELF_ENTRANCE) {
-    actionBtn.disabled = isAiTurn(match);
-    actionBtn.textContent = isAiTurn(match) ? 'Dingle Entering…' : 'Continue';
+    const canSkip = !isAiTurn(match) && !match.activeInterruption;
+    actionBtn.disabled = !canSkip;
+    actionBtn.textContent = match.activeInterruption
+      ? 'Watch Out!'
+      : isAiTurn(match)
+        ? 'Dingle Entering…'
+        : match.activeGag
+          ? 'Skip Gag'
+          : 'Continue';
   } else {
     actionBtn.disabled = true;
     actionBtn.textContent =
@@ -167,11 +194,38 @@ function handleEvents(events) {
   for (const ev of events) {
     if (ev === 'new_round') {
       resetIcebergForRound(iceberg);
+    } else if (ev === 'elevator') {
+      sound.playElevatorFanfare();
+    } else if (ev === 'elevator_snag') {
+      sound.playElevatorSnag();
+    } else if (ev === 'moai_whistle') {
+      sound.playMoaiWhistle();
+    } else if (ev === 'moai_thud') {
+      sound.playMoaiThud();
+    } else if (ev === 'grab') {
+      sound.playGrab();
+    } else if (ev === 'lock_aim') {
+      sound.playLockAim();
+    } else if (ev === 'launch') {
+      sound.playLaunch();
+    } else if (ev === 'collision') {
+      sound.playCollision();
+    } else if (ev === 'side_fall') {
+      sound.playSideFall();
     } else if (ev === 'shark_out') {
+      sound.playSharkChomp();
       const active = match.elves.find((e) => e.id === match.activeElfId);
       if (active) renderer.spawnSplash(active.x, 1200, match.camY);
+    } else if (ev === 'fart') {
+      sound.playFart();
+    } else if (ev === 'round_complete') {
+      sound.playRoundComplete();
+    } else if (ev === 'score_tick') {
+      sound.playScoreTick();
     } else if (ev === 'game_over' && !lastResultRecorded) {
       lastResultRecorded = true;
+      sound.stopSlide();
+      sound.playGameOver(match.winner === 'santa');
       const saved = recordMatchResult({
         mode: match.mode,
         santaScore: match.scores.santa,
@@ -184,6 +238,7 @@ function handleEvents(events) {
 }
 
 function beginMode(mode) {
+  sound.unlock();
   rulesOverlay.hidden = true;
   lastResultRecorded = false;
   lastIsNewBest = false;
@@ -193,8 +248,12 @@ function beginMode(mode) {
 }
 
 function returnToTitle() {
+  sound.stopSlide();
   rulesOverlay.hidden = true;
   match.state = STATES.TITLE_SCREEN;
+  match.round = 1;
+  match.isSuddenDeath = false;
+  match.scores = { santa: 0, dingle: 0 };
   match.elves = [];
   match.camY = 0;
   resetIcebergForRound(iceberg);
@@ -202,6 +261,7 @@ function returnToTitle() {
 }
 
 function triggerPrimaryAction() {
+  sound.unlock();
   if (!rulesOverlay.hidden) return;
   if (match.state === STATES.TITLE_SCREEN) {
     beginMode('1p');
@@ -218,6 +278,7 @@ function triggerPrimaryAction() {
 
 canvas.addEventListener('pointerdown', (ev) => {
   ev.preventDefault();
+  sound.unlock();
   if (!rulesOverlay.hidden) return;
   if (match.state === STATES.TITLE_SCREEN || match.state === STATES.GAME_OVER) return;
 
@@ -238,19 +299,21 @@ canvas.addEventListener('pointerdown', (ev) => {
     return;
   }
   if (hitTestRect(x, y, HUD_RECTS.helpBtn)) {
+    sound.stopSlide();
     rulesOverlay.hidden = false;
     return;
   }
   if (hitTestRect(x, y, HUD_RECTS.soundBtn)) {
-    renderer.soundMuted = !renderer.soundMuted;
+    toggleMute();
     return;
   }
 
-  // 2. Iceberg Bonus Mini-Game hitboxes (checked BEFORE deck launch so clicks never misfire a shot!)
+  // 2. Iceberg Bonus Mini-Game hitboxes (independent of deck launch!)
   const bonusRecipient = getIcebergBonusRecipient(match);
   if (bonusRecipient) {
     const iceHit = handleIcebergClick(iceberg, x, y);
     if (iceHit.hit) {
+      sound.playIcebergHit(iceHit.type);
       if (iceHit.points > 0) {
         match.scores[bonusRecipient] += iceHit.points;
       }
@@ -259,7 +322,7 @@ canvas.addEventListener('pointerdown', (ev) => {
     }
   }
 
-  // 3. Deck launch action (ignored automatically during AI Dingle's turn)
+  // 3. Deck launch action
   triggerPrimaryAction();
 });
 
@@ -267,6 +330,8 @@ window.addEventListener('keydown', (ev) => {
   if (ev.code === 'Space') {
     ev.preventDefault();
     triggerPrimaryAction();
+  } else if (ev.code === 'KeyM') {
+    toggleMute();
   } else if (ev.code === 'Escape' && !rulesOverlay.hidden) {
     rulesOverlay.hidden = true;
   }
@@ -275,27 +340,56 @@ window.addEventListener('keydown', (ev) => {
 btn1p.addEventListener('click', () => beginMode('1p'));
 btn2p.addEventListener('click', () => beginMode('2p'));
 btnRules.addEventListener('click', () => {
+  sound.stopSlide();
   rulesOverlay.hidden = false;
 });
 btnCloseRules.addEventListener('click', () => {
   rulesOverlay.hidden = true;
 });
 btnHeads.addEventListener('click', () => {
+  sound.unlock();
+  sound.playCoinToss();
   chooseCoinTossCall(match, 'heads');
   syncUI();
 });
 btnTails.addEventListener('click', () => {
+  sound.unlock();
+  sound.playCoinToss();
   chooseCoinTossCall(match, 'tails');
   syncUI();
 });
 btnCoinPlay.addEventListener('click', () => {
+  sound.unlock();
   confirmCoinToss(match);
   resetIcebergForRound(iceberg);
   syncUI();
 });
-btnRematch.addEventListener('click', () => beginMode(match.mode));
+btnOver1p.addEventListener('click', () => beginMode('1p'));
+btnOver2p.addEventListener('click', () => beginMode('2p'));
 btnTitle.addEventListener('click', returnToTitle);
 actionBtn.addEventListener('click', triggerPrimaryAction);
+muteBtn.addEventListener('click', toggleMute);
+
+chaosToggle.addEventListener('change', () => {
+  match.classicChaos = chaosToggle.checked;
+});
+hideHelpToggle.addEventListener('change', () => {
+  helpCopy.hidden = hideHelpToggle.checked;
+});
+
+function updateSlideAudio() {
+  if (match.state !== STATES.PHYSICS_SIMULATION || !rulesOverlay.hidden) {
+    sound.stopSlide();
+    return;
+  }
+  let maxSpeed = 0;
+  for (const e of match.elves) {
+    if (e.status === 'on_deck') {
+      maxSpeed = Math.max(maxSpeed, Math.hypot(e.vx, e.vy));
+    }
+  }
+  sound.updateSlide(maxSpeed / MAX_LAUNCH_SPEED);
+}
 
 function frame(timestamp) {
   if (!lastTimestamp) lastTimestamp = timestamp;
@@ -308,12 +402,13 @@ function frame(timestamp) {
     while (accumulator >= FIXED_DT) {
       const events = tickMatch(match, FIXED_DT);
       handleEvents(events);
-      if (match.state !== STATES.TITLE_SCREEN && match.state !== STATES.COIN_TOSS) {
+      if (match.state !== STATES.TITLE_SCREEN && match.state !== STATES.COIN_TOSS && match.state !== STATES.GAME_OVER) {
         tickIceberg(iceberg, FIXED_DT);
       }
       renderer.updateEffects(match, FIXED_DT);
       accumulator -= FIXED_DT;
     }
+    updateSlideAudio();
     syncUI();
   }
 
@@ -321,11 +416,12 @@ function frame(timestamp) {
   requestAnimationFrame(frame);
 }
 
-// Expose read-only hook for automated browser verification
+// Expose read-only hook for automated browser inspection
 window.__EB2__ = {
   match,
   iceberg,
   renderer,
+  sound,
   getStats: () => stats,
   beginMode,
   triggerPrimaryAction,
