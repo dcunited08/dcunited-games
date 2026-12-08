@@ -117,6 +117,7 @@
     border-radius: 10px;
     text-align: center;
     padding: 18px 20px;
+    overflow-y: auto;
   }
   .overlay[hidden] { display: none; }
   .overlay h2 { margin: 0; font-size: 28px; }
@@ -482,7 +483,7 @@ And bowl all ten frames in this holiday winter!</p>
       sfxFanfare(info.big);
       spawnBurst(W / 2, pinCamY(0.76), info.big ? 24 : 14, true);
       if (r.rackReset && game.frame % 3 === 0) {
-        hatGagPin = 1 + (game.frame % 3);
+        hatGagPin = 1 + ((game.frame / 3) % 3);
         const p = game.pins[hatGagPin - 1];
         quip = { x: pinCamX(p.x, p.y), y: pinCamY(p.y) - 48, text: 'Hey, my hat!', until: now + 1800 };
       }
@@ -978,8 +979,8 @@ And bowl all ten frames in this holiday winter!</p>
       }
     }
 
-    // Close-up glossy bowling ball smashing into the pin deck!
-    if (flight && ballPos && ballPos.y >= 0.44) {
+    // Close-up glossy bowling ball smashing into the pin deck (exits into pit once tFlight === 1).
+    if (flight && ballPos && tFlight < 1 && ballPos.y >= 0.44) {
       const br = Math.max(15, 27 - (ballPos.y - 0.52) * 20);
       drawBowlingBall(pinCamX(ballPos.x, ballPos.y), pinCamY(ballPos.y), br);
     }
@@ -1192,11 +1193,11 @@ And bowl all ten frames in this holiday winter!</p>
       ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill();
     }
 
-    // Ball ice track during roll.
-    if (flight) {
+    // Ball ice track during roll (fades out cleanly while pins settle).
+    if (flight && settleProgress < 1) {
       const path = flight.result.path;
       const idx = Math.max(0, Math.min(path.length - 1, Math.floor(tFlight * (path.length - 1))));
-      ctx.strokeStyle = 'rgba(59, 130, 246, 0.25)';
+      ctx.strokeStyle = `rgba(59, 130, 246, ${(0.25 * (1 - settleProgress)).toFixed(3)})`;
       ctx.lineWidth = 6; ctx.lineCap = 'round';
       ctx.beginPath();
       for (let i = 0; i <= idx; i++) {
@@ -1269,8 +1270,8 @@ And bowl all ten frames in this holiday winter!</p>
       }
     }
 
-    // Rolling bowling ball in alley cam.
-    if (flight && ballPos) {
+    // Rolling bowling ball in alley cam (exits into pit once tFlight === 1).
+    if (flight && ballPos && tFlight < 1) {
       const r = Math.max(5.5, 11.5 * depthScale(Math.min(1, ballPos.y)));
       drawBowlingBall(laneX(ballPos.x, ballPos.y), laneY(ballPos.y), r);
     }

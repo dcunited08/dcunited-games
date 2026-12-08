@@ -104,7 +104,7 @@
         critterPath.push({ x: curCritter.x, dir: curCritter.dir });
       }
 
-      // Advance snowball straight down the lane (or along the gutter).
+      // Advance bowling ball straight down the lane (or along the gutter).
       if (!gutter) bx += bvx * DT;
       by += BALL_SPEED * DT;
 
