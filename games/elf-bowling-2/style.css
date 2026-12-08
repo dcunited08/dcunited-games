@@ -32,6 +32,41 @@ h1 {
   color: var(--text);
 }
 
+.stats-bar {
+  width: min(100%, 480px);
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 12px;
+  background: var(--preview);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.stats-bar b {
+  color: var(--text);
+}
+
+.cointoss-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  padding: 10px 16px;
+  background: rgba(255, 253, 245, 0.94);
+  border: 2px solid #1a1a1a;
+  border-radius: 12px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+}
+
+.cointoss-bar[hidden],
+.cointoss-bar [hidden] {
+  display: none;
+}
+
 .board {
   position: relative;
   width: min(100cqw, calc(100cqh * 4 / 3));

@@ -5,6 +5,10 @@ import {
   AIM_STEPS,
   createMatchState,
   startMatch,
+  startCoinToss,
+  chooseCoinTossCall,
+  confirmCoinToss,
+  rollRoundMultipliers,
   getRoundBanner,
   computeOscillation,
   handlePrimaryAction,
@@ -226,4 +230,136 @@ test('FSM handles natural ROUND_INTRO expiry, TURN_RESOLUTION skip, overboard/sh
   assert.equal(m.round, 3);
   assert.equal(m.roundSecondPlayer, 'dingle');
 });
+
+test('Elf Flip coin toss animates seesaw and assigns Round 1 second-throw hammer to winner', () => {
+  const m = createMatchState();
+  startCoinToss(m, '1p');
+  assert.equal(m.state, STATES.COIN_TOSS);
+  assert.equal(m.coinToss.phase, 'choose');
+
+  // Calling heads when rng < 0.5 lands heads -> Santa wins toss -> Santa gets hammer (throws second)
+  chooseCoinTossCall(m, 'heads', () => 0.2);
+  assert.equal(m.coinToss.phase, 'animating');
+  assert.equal(m.coinToss.result, 'heads');
+  assert.equal(m.coinToss.winner, 'santa');
+
+  // Tick through 2.2s seesaw animation
+  for (let i = 0; i < 140; i++) tickMatch(m, FIXED_DT);
+  assert.equal(m.coinToss.phase, 'done');
+
+  confirmCoinToss(m);
+  assert.equal(m.state, STATES.ROUND_INTRO);
+  assert.equal(m.roundSecondPlayer, 'santa');
+  assert.equal(m.activePlayer, 'dingle'); // toss loser throws first
+
+  // Now verify Dingle winning toss gives Dingle the hammer
+  const m2 = createMatchState();
+  startCoinToss(m2, '2p');
+  chooseCoinTossCall(m2, 'heads', () => 0.8); // lands tails -> Dingle wins
+  assert.equal(m2.coinToss.result, 'tails');
+  assert.equal(m2.coinToss.winner, 'dingle');
+  for (let i = 0; i < 140; i++) tickMatch(m2, FIXED_DT);
+  handlePrimaryAction(m2); // Space/click confirms when done
+  assert.equal(m2.state, STATES.ROUND_INTRO);
+  assert.equal(m2.roundSecondPlayer, 'dingle');
+  assert.equal(m2.activePlayer, 'santa');
+});
+
+test('multiplier elves spawn up to 1 per player per round (disabled in sudden death) and score up to 1200', () => {
+  // Deterministic rng: < 0.6 spawns, < 0.7 gives 2x, >= 0.7 gives 3x
+  const seq = [0.2, 0.5, 0.1, 0.3, 0.85, 0.9];
+  let idx = 0;
+  const plan = rollRoundMultipliers(false, () => seq[idx++ % seq.length]);
+  assert.equal(plan.santa.multiplier, 2);
+  assert.equal(plan.dingle.multiplier, 3);
+  assert.ok(plan.santa.throwIndex >= 0 && plan.santa.throwIndex <= 3);
+  assert.ok(plan.dingle.throwIndex >= 0 && plan.dingle.throwIndex <= 3);
+
+  // Disabled in sudden death
+  const sdPlan = rollRoundMultipliers(true, () => 0.1);
+  assert.equal(sdPlan.santa, null);
+  assert.equal(sdPlan.dingle, null);
+
+  // Verify 3x yellow-briefs elf owned by Dingle on 400 edge awards 1200 to Dingle (not Santa)
+  const m = createMatchState();
+  startMatch(m, '2p', 'dingle');
+  m.throwsLeft.santa = 0;
+  m.throwsLeft.dingle = 0;
+  m.elves = [
+    {
+      id: 1,
+      ownerId: 'dingle',
+      x: 150,
+      y: 1185,
+      vx: 0,
+      vy: 0,
+      status: 'on_deck',
+      teetering: true,
+      multiplier: 3,
+      variant: 'standard',
+      animTimer: 0,
+      fallSide: 0,
+      fallVx: 0,
+      fallVy: 0,
+      scoreAwarded: false,
+      pose: 'teetering',
+    },
+  ];
+  m.state = STATES.TURN_RESOLUTION;
+  m.stateTimer = 0.9;
+  tickMatch(m, 0.1); // enters ROUND_SCORING
+  tickMatch(m, 0.1); // awards 400 * 3 = 1200 to dingle
+  assert.equal(m.scores.dingle, 1200);
+  assert.equal(m.scores.santa, 0);
+});
+
+test('1-Player mode runs AI Dingle animated aim/power turns and completes a full 3-round match', () => {
+  const m = createMatchState();
+  let rngTick = 0;
+  const deterministicRng = () => {
+    rngTick = (rngTick * 1664525 + 1013904223) >>> 0;
+    return (rngTick % 10000) / 10000;
+  };
+  startMatch(m, '1p', 'dingle', deterministicRng);
+
+  let ticks = 0;
+  let aiLaunches = 0;
+  let santaLaunches = 0;
+
+  while (m.state !== STATES.GAME_OVER && ticks < 80000) {
+    if (m.state === STATES.ROUND_INTRO) {
+      handlePrimaryAction(m);
+    } else if (m.state === STATES.ELF_ENTRANCE) {
+      tickMatch(m, 0.6, deterministicRng);
+      tickMatch(m, 0.6, deterministicRng);
+    } else if (m.state === STATES.PLAYER_AIM_AND_LAUNCH) {
+      if (m.activePlayer === 'dingle') {
+        // Human action during AI turn must be ignored
+        assert.deepEqual(handlePrimaryAction(m), []);
+        const evs = tickMatch(m, FIXED_DT, deterministicRng);
+        if (evs.includes('launch')) aiLaunches += 1;
+      } else {
+        if (m.aimStep === AIM_STEPS.GRAB) {
+          handlePrimaryAction(m);
+        } else if (m.aimStep === AIM_STEPS.AIM) {
+          m.aimPhase = 0.5;
+          handlePrimaryAction(m);
+        } else {
+          m.powerPhase = 0.68;
+          handlePrimaryAction(m);
+          santaLaunches += 1;
+        }
+      }
+    } else {
+      tickMatch(m, FIXED_DT, deterministicRng);
+    }
+    ticks += 1;
+  }
+
+  assert.equal(m.state, STATES.GAME_OVER);
+  assert.ok(aiLaunches >= 12, `Expected >= 12 AI throws, got ${aiLaunches}`);
+  assert.ok(santaLaunches >= 12, `Expected >= 12 Santa throws, got ${santaLaunches}`);
+  assert.ok(m.winner === 'santa' || m.winner === 'dingle');
+});
+
 

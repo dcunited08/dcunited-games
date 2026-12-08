@@ -68,8 +68,12 @@
     <span>Score <b id="hud-score">0 – 0</b></span>
     <span>Turn <b id="hud-turn">Ready</b></span>
   </div>
-  <button id="action" type="button">Start 2-Player Match</button>
-  <p class="help">Elves in Paradise! 3-step shuffleboard: click or press Space to <b>Grab</b>, <b>Lock Aim</b>, and <b>Launch</b>. Watch the tilting Storm Meter and keep elves off the rails and out of the sharks!</p>
+  <div class="stats-bar" aria-label="1-Player personal record">
+    <span>1P Best <b id="hud-best">0</b></span>
+    <span>vs. Dingle <b id="hud-record">0–0</b></span>
+  </div>
+  <button id="action" type="button">Start 1-Player Match</button>
+  <p class="help">Elves in Paradise! Click or press Space to <b>Grab</b>, <b>Lock Aim</b>, and <b>Launch</b>. Pop balloons &amp; penguins on the right iceberg for bonus points — and look for the hidden 3-hit weak spot!</p>
 </div>
 
 <div class="board-area">
@@ -84,14 +88,25 @@
         <p>Click/tap or press <b>Spacebar</b> in 3 beats: <b>Grab</b> → <b>Aim</b> → <b>Power</b>.</p>
       </div>
       <div class="btn-row">
-        <button id="btn-2p" class="btn-primary" type="button">2 PLAYER</button>
-        <button id="btn-1p" type="button" title="1-Player AI launches in Phase 2">1 PLAYER (2P Preview)</button>
+        <button id="btn-1p" class="btn-primary" type="button">1 PLAYER (vs. Dingle)</button>
+        <button id="btn-2p" type="button">2 PLAYER</button>
         <button id="btn-rules" type="button">RULES</button>
+      </div>
+    </div>
+
+    <div class="cointoss-bar" id="cointoss-bar" hidden>
+      <div id="cointoss-choose" class="btn-row">
+        <button id="btn-heads" class="btn-primary" type="button">HEADS</button>
+        <button id="btn-tails" class="btn-primary" type="button">TAILS</button>
+      </div>
+      <div id="cointoss-done" class="btn-row" hidden>
+        <button id="btn-coin-play" class="btn-primary" type="button">PLAY ROUND 1</button>
       </div>
     </div>
 
     <div class="overlay" id="gameover-overlay" hidden>
       <div class="parchment">
+        <span class="phase-badge" id="winner-badge" hidden></span>
         <h2 id="winner-title">GAME OVER</h2>
         <p id="winner-summary"></p>
       </div>
@@ -105,11 +120,11 @@
       <div class="parchment">
         <h2>How to Play</h2>
         <ul class="rules-list">
+          <li><b>Elf Flip Coin Toss:</b> Call Heads or Tails before Round 1. The winner gets the strategic last-throw ("hammer") advantage!</li>
           <li><b>3 Rounds, 4 Throws Each:</b> Alternate launching elves down the deck. Every surviving elf scores at round end!</li>
-          <li><b>Scoring Zones:</b> <code>100</code>, <code>200</code>, <code>300</code>, and the nerve-wracking <code>400</code> Hang-10 stern edge.</li>
-          <li><b>Hazards:</b> Overshoot past <code>400</code> and the sharks get dinner; slide off either side rail for 0 points.</li>
-          <li><b>Storm Meter:</b> Ship roll curves your slide—gentle in Round 1, rough in Round 2, hurricane force in Round 3!</li>
-          <li><b>Collisions:</b> Bump opponents overboard or nudge your own elves into higher zones.</li>
+          <li><b>Scoring Zones &amp; Multipliers:</b> <code>100</code>, <code>200</code>, <code>300</code>, and the <code>400</code> stern edge. Watch for yellow-briefs <b>2x</b> / <b>3x</b> elves (up to <code>1,200</code> pts)!</li>
+          <li><b>Iceberg Bonus Mini-Game:</b> Click climbing penguins (<code>+50</code> / <code>+100</code> headshot), balloons (<code>+25</code>), or crack the hidden iceberg weak spot 3 times (<code>+150</code>)!</li>
+          <li><b>Storm Meter &amp; Hazards:</b> Ship roll curves shots harder each round. Avoid the side rails and the stern sharks!</li>
         </ul>
       </div>
       <button id="btn-close-rules" class="btn-primary" type="button">BACK TO DECK</button>

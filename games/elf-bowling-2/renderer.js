@@ -19,7 +19,10 @@ import {
 import {
   STATES,
   AIM_STEPS,
+  COIN_TOSS_DURATION,
   ELF_ENTRANCE_DURATION,
+  MULTIPLIER_SIGNS,
+  isAiTurn,
   computeOscillation,
 } from './fsm.js';
 
@@ -161,12 +164,18 @@ export class Renderer {
     }
   }
 
-  render(match, timeSec) {
+  render(match, timeSec, iceberg = null) {
     const ctx = this.ctx;
     ctx.save();
 
+    if (match.state === STATES.COIN_TOSS) {
+      this.drawCoinTossScene(ctx, match, timeSec);
+      ctx.restore();
+      return;
+    }
+
     this.drawSkyAndOcean(ctx, match.round, timeSec);
-    this.drawIceberg(ctx, timeSec);
+    this.drawIceberg(ctx, timeSec, iceberg);
     this.drawSternSharks(ctx, match, timeSec);
     this.drawPerspectiveDeck(ctx, match, timeSec);
 
@@ -185,6 +194,165 @@ export class Renderer {
     this.drawControlPod(ctx, match);
     this.drawBannersAndPrompts(ctx, match, timeSec);
 
+    ctx.restore();
+  }
+
+  drawCoinTossScene(ctx, match, timeSec) {
+    this.drawSkyAndOcean(ctx, 1, timeSec);
+
+    // Tropical beach sand foreground
+    ctx.fillStyle = '#F3D486';
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(0, 420);
+    ctx.quadraticCurveTo(400, 385, CANVAS_W, 425);
+    ctx.lineTo(CANVAS_W, CANVAS_H);
+    ctx.lineTo(0, CANVAS_H);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Right-side yellow landing sand pile
+    ctx.fillStyle = '#ECC15B';
+    ctx.beginPath();
+    ctx.moveTo(490, 480);
+    ctx.quadraticCurveTo(590, 390, 695, 480);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Left-side wooden "FRAGILE" crate
+    ctx.fillStyle = '#B88346';
+    ctx.fillRect(110, 355, 96, 105);
+    ctx.strokeRect(110, 355, 96, 105);
+    ctx.beginPath();
+    ctx.moveTo(110, 355);
+    ctx.lineTo(206, 460);
+    ctx.moveTo(206, 355);
+    ctx.lineTo(110, 460);
+    ctx.strokeStyle = '#7C5427';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.fillStyle = '#FFFDF5';
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2;
+    ctx.fillRect(120, 392, 76, 26);
+    ctx.strokeRect(120, 392, 76, 26);
+    ctx.fillStyle = '#CC1E1E';
+    ctx.font = '900 13px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('FRAGILE', 158, 405);
+
+    // Seesaw choreography (t in 0..1 across 2.2s)
+    const ct = match.coinToss;
+    const t = ct.phase === 'choose' ? 0 : clamp(ct.timer / COIN_TOSS_DURATION, 0, 1);
+
+    // Seesaw fulcrum
+    const fulcrumX = 375;
+    const fulcrumY = 472;
+    ctx.fillStyle = '#8C5A2B';
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(fulcrumX - 24, fulcrumY + 14);
+    ctx.lineTo(fulcrumX, fulcrumY - 22);
+    ctx.lineTo(fulcrumX + 24, fulcrumY + 14);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Plank tilt angle transitions sharply when jumper lands at t = 0.30
+    const plankAngle = t < 0.3 ? 0.22 : t < 0.42 ? 0.22 - ((t - 0.3) / 0.12) * 0.44 : -0.22;
+    ctx.save();
+    ctx.translate(fulcrumX, fulcrumY - 18);
+    ctx.rotate(plankAngle);
+    ctx.fillStyle = '#D1A054';
+    roundRectPath(ctx, -125, -7, 250, 14, 4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // Elf 1 (Jumper): starts on FRAGILE crate, arcs onto left seesaw end (t: 0..0.32)
+    const dummySanta = { ownerId: 'santa', multiplier: 1 };
+    const dummyDingle = { ownerId: 'dingle', multiplier: 1 };
+    let jx = 158;
+    let jy = 355;
+    if (t > 0 && t < 0.32) {
+      const k = t / 0.32;
+      jx = 158 + (270 - 158) * k;
+      jy = 355 + (470 - 355) * k - Math.sin(k * Math.PI) * 110;
+    } else if (t >= 0.32) {
+      jx = 270;
+      jy = 474;
+    }
+    this.drawCartoonElfSprite(ctx, jx, jy, 0.95, dummySanta, timeSec, 'standing', 0, false);
+
+    // Elf 2 (Flipped Elf): sits on right end of seesaw, rockets off-screen spinning, lands in sand pile!
+    if (t < 0.34) {
+      this.drawCartoonElfSprite(ctx, 476, 474, 0.95, dummyDingle, timeSec, 'standing', 0, false);
+    } else if (t < 0.78) {
+      const k = (t - 0.34) / 0.44;
+      const fx = 476 + (590 - 476) * k;
+      const fy = 474 - Math.sin(k * Math.PI) * 390;
+      ctx.save();
+      ctx.translate(fx, fy);
+      ctx.rotate(k * Math.PI * 6);
+      this.drawCartoonElfSprite(ctx, 0, 20, 0.9, dummyDingle, timeSec, 'sliding', 0, false);
+      ctx.restore();
+    } else {
+      // Landed in yellow sand pile! Head-first = HEADS!, Butt-first = TAILS!
+      const isHeads = ct.result === 'heads';
+      ctx.save();
+      ctx.translate(592, 434);
+      if (isHeads) {
+        // Head stuck in sand, legs & briefs kicking in the air!
+        ctx.rotate(Math.PI + Math.sin(timeSec * 14) * 0.12);
+        this.drawCartoonElfSprite(ctx, 0, 26, 0.95, dummyDingle, timeSec, 'standing', 0, false);
+      } else {
+        // Butt stuck in sand, head & arms waving above!
+        ctx.rotate(Math.sin(timeSec * 10) * 0.08);
+        this.drawCartoonElfSprite(ctx, 0, 32, 0.95, dummyDingle, timeSec, 'teetering', 0, false);
+      }
+      ctx.restore();
+
+      // Sand puff ring around landing
+      ctx.fillStyle = '#F3D486';
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(592, 444, 34, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Header banner for Elf Flip
+    ctx.save();
+    ctx.fillStyle = '#FFFDF5';
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 3;
+    roundRectPath(ctx, 200, 26, 400, 58, 12);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#CC1E1E';
+    ctx.font = '900 22px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const title =
+      ct.phase === 'done'
+        ? `${ct.result.toUpperCase()}! ${ct.winner === 'santa' ? 'SANTA' : 'DINGLE'} GETS HAMMER`
+        : 'ELF FLIP COIN TOSS';
+    ctx.fillText(title, 400, 48);
+    ctx.fillStyle = '#1E2B3A';
+    ctx.font = '700 12px system-ui, sans-serif';
+    const sub =
+      ct.phase === 'choose'
+        ? 'Winner throws SECOND (last-throw hammer) in Round 1'
+        : ct.phase === 'animating'
+          ? `Santa called ${ct.call.toUpperCase()}…`
+          : `${ct.winner === 'santa' ? 'Dingle' : 'Santa'} throws first • ${ct.winner === 'santa' ? 'Santa' : 'Dingle'} throws last!`;
+    ctx.fillText(sub, 400, 70);
     ctx.restore();
   }
 
@@ -255,45 +423,167 @@ export class Renderer {
     ctx.restore();
   }
 
-  drawIceberg(ctx, timeSec) {
-    // Background Iceberg: X 0.70-0.88 (560-704), Y 0.31-0.56 (186-336)
+  drawIceberg(ctx, timeSec, iceberg) {
+    const sinkOffset = iceberg ? iceberg.sinkProgress * 145 : 0;
     const bob = Math.sin(timeSec * 1.2) * 1.8;
+
+    // Clip below waterline so sinking iceberg submerges smoothly into the sea
     ctx.save();
-    ctx.translate(0, bob);
-
-    // Main sunlit left facet
     ctx.beginPath();
-    ctx.moveTo(564, 316);
-    ctx.lineTo(616, 204);
-    ctx.lineTo(638, 190);
-    ctx.lineTo(652, 232);
-    ctx.lineTo(634, 326);
-    ctx.closePath();
-    ctx.fillStyle = PALETTE.iceLight;
-    ctx.fill();
-    ctx.strokeStyle = PALETTE.outline;
-    ctx.lineWidth = 2;
-    ctx.stroke();
+    ctx.rect(520, 0, 240, 326);
+    ctx.clip();
 
-    // Shaded right facet
-    ctx.beginPath();
-    ctx.moveTo(638, 190);
-    ctx.lineTo(676, 224);
-    ctx.lineTo(702, 314);
-    ctx.lineTo(634, 326);
-    ctx.lineTo(652, 232);
-    ctx.closePath();
-    ctx.fillStyle = PALETTE.iceShade;
-    ctx.fill();
-    ctx.stroke();
+    if (sinkOffset < 140) {
+      ctx.save();
+      ctx.translate(0, bob + sinkOffset);
 
-    // Waterline foam under iceberg
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+      // Main sunlit left facet
+      ctx.beginPath();
+      ctx.moveTo(564, 316);
+      ctx.lineTo(616, 204);
+      ctx.lineTo(638, 190);
+      ctx.lineTo(652, 232);
+      ctx.lineTo(634, 326);
+      ctx.closePath();
+      ctx.fillStyle = PALETTE.iceLight;
+      ctx.fill();
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Shaded right facet
+      ctx.beginPath();
+      ctx.moveTo(638, 190);
+      ctx.lineTo(676, 224);
+      ctx.lineTo(702, 314);
+      ctx.lineTo(634, 326);
+      ctx.lineTo(652, 232);
+      ctx.closePath();
+      ctx.fillStyle = PALETTE.iceShade;
+      ctx.fill();
+      ctx.stroke();
+
+      // Subtle hidden weak-spot seam (grows jagged cracks as clicked 1/3 -> 2/3)
+      const hits = iceberg ? iceberg.weakSpotHits : 0;
+      const wx = iceberg ? iceberg.weakSpot.x : 632;
+      const wy = iceberg ? iceberg.weakSpot.y : 266;
+      ctx.strokeStyle = hits > 0 ? '#1E3A5F' : 'rgba(92, 136, 168, 0.35)';
+      ctx.lineWidth = hits > 0 ? 2.5 : 1.2;
+      ctx.beginPath();
+      ctx.moveTo(wx - 7, wy - 4);
+      ctx.lineTo(wx, wy + 2);
+      ctx.lineTo(wx + 6, wy - 5);
+      if (hits >= 1) {
+        ctx.moveTo(wx, wy + 2);
+        ctx.lineTo(wx - 11, wy + 13);
+        ctx.lineTo(wx + 9, wy + 16);
+      }
+      if (hits >= 2) {
+        ctx.moveTo(wx - 4, wy - 14);
+        ctx.lineTo(wx + 3, wy - 2);
+        ctx.lineTo(wx + 14, wy + 8);
+      }
+      ctx.stroke();
+
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // Waterline foam
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(558, 318);
     ctx.quadraticCurveTo(632, 334, 706, 316);
     ctx.stroke();
+    ctx.restore();
+
+    // Draw interactive penguins, balloons, and floating score callouts
+    if (iceberg) {
+      for (const p of iceberg.penguins) {
+        this.drawIcebergPenguin(ctx, p);
+      }
+      for (const c of iceberg.callouts) {
+        const alpha = clamp(c.life / c.maxLife, 0, 1);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.font = '900 13px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.strokeStyle = PALETTE.outline;
+        ctx.lineWidth = 3;
+        ctx.strokeText(c.text, c.x, c.y);
+        ctx.fillStyle = c.color;
+        ctx.fillText(c.text, c.x, c.y);
+        ctx.restore();
+      }
+    }
+  }
+
+  drawIcebergPenguin(ctx, p) {
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 1.8;
+
+    // Balloon & string when floating
+    if (p.state === 'floating' && p.balloonIntact) {
+      const colorMap = { red: '#EF4444', green: '#22C55E', blue: '#3B82F6' };
+      ctx.beginPath();
+      ctx.moveTo(0, -10);
+      ctx.lineTo(0, -24);
+      ctx.stroke();
+
+      ctx.fillStyle = colorMap[p.balloonColor] || '#EF4444';
+      ctx.beginPath();
+      ctx.ellipse(0, -34, 11, 13, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Gloss highlight
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.beginPath();
+      ctx.ellipse(-4, -38, 3, 4.5, -0.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (p.state === 'falling') {
+      ctx.rotate(p.y * 0.08);
+    }
+
+    // Penguin body (black outer + white belly)
+    ctx.fillStyle = '#18181B';
+    ctx.beginPath();
+    ctx.ellipse(0, 2, 8.5, 11, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.ellipse(0, 4, 5, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Head
+    ctx.fillStyle = '#18181B';
+    ctx.beginPath();
+    ctx.arc(0, -10, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Eyes & orange beak
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(-2.2, -11, 1.5, 0, Math.PI * 2);
+    ctx.arc(2.2, -11, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#F97316';
+    ctx.beginPath();
+    ctx.moveTo(-2.5, -8.5);
+    ctx.lineTo(2.5, -8.5);
+    ctx.lineTo(0, -5.5);
+    ctx.closePath();
+    ctx.fill();
 
     ctx.restore();
   }
@@ -935,20 +1225,29 @@ export class Renderer {
 
       // Score placard raised during ROUND_SCORING
       if (showScorePlacard) {
-        const pts = getZonePoints(elf.y) * (elf.multiplier || 1);
+        const mult = elf.multiplier || 1;
+        const pts = getZonePoints(elf.y) * mult;
         ctx.fillStyle = '#8B5A2B';
         ctx.fillRect(-2, -92, 4, 24);
-        ctx.fillStyle = '#FFFFFF';
+        ctx.fillStyle = mult > 1 ? PALETTE.multiplierYellow : '#FFFFFF';
         ctx.strokeStyle = PALETTE.outline;
         ctx.lineWidth = 2;
-        roundRectPath(ctx, -28, -118, 56, 28, 5);
+        roundRectPath(ctx, -32, -120, 64, 30, 5);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = '#CC1E1E';
         ctx.font = '900 17px system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(String(pts), 0, -104);
+        ctx.fillText(String(pts), 0, -105);
+        if (mult > 1) {
+          ctx.fillStyle = '#1A1A1A';
+          roundRectPath(ctx, -16, -138, 32, 16, 4);
+          ctx.fill();
+          ctx.fillStyle = PALETTE.multiplierYellow;
+          ctx.font = '900 11px system-ui, sans-serif';
+          ctx.fillText(`${mult}X`, 0, -130);
+        }
       }
     }
 
@@ -1526,10 +1825,39 @@ export class Renderer {
       ctx.restore();
     }
 
+    // Multiplier elf sign ("Double Points, Baby!" / "Triple Points, Daddy-O") during entrance & grab
+    const activeElf = match.elves.find((e) => e.id === match.activeElfId);
+    if (
+      activeElf &&
+      activeElf.multiplier > 1 &&
+      (match.state === STATES.ELF_ENTRANCE ||
+        (match.state === STATES.PLAYER_AIM_AND_LAUNCH && match.aimStep === AIM_STEPS.GRAB))
+    ) {
+      const signText = MULTIPLIER_SIGNS[activeElf.multiplier] || `${activeElf.multiplier}X POINTS!`;
+      ctx.save();
+      ctx.fillStyle = PALETTE.multiplierYellow;
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 3;
+      roundRectPath(ctx, 225, 224, 350, 52, 10);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#1A1A1A';
+      ctx.font = '900 18px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`★ ${activeElf.multiplier}X: ${signText} ★`, 400, 250);
+      ctx.restore();
+    }
+
     // Clear 3-step action callout pill near bottom during PLAYER_AIM_AND_LAUNCH
     if (match.state === STATES.PLAYER_AIM_AND_LAUNCH) {
       let prompt = '';
-      if (match.aimStep === AIM_STEPS.GRAB) {
+      if (isAiTurn(match)) {
+        prompt =
+          match.aiPlan && match.aiPlan.strategy === 'knockback'
+            ? 'DINGLE IS LINING UP A KNOCKBACK SHOT!'
+            : 'DINGLE IS AIMING…';
+      } else if (match.aimStep === AIM_STEPS.GRAB) {
         prompt = `${match.activePlayer === 'santa' ? 'SANTA' : 'DINGLE'}: CLICK ELF OR SPACE TO GRAB`;
       } else if (match.aimStep === AIM_STEPS.AIM) {
         prompt = 'CLICK OR PRESS SPACE TO LOCK AIM';
@@ -1541,13 +1869,13 @@ export class Renderer {
       ctx.save();
       ctx.globalAlpha = pulse;
       ctx.fillStyle = 'rgba(26, 26, 26, 0.84)';
-      ctx.strokeStyle = '#FFE600';
+      ctx.strokeStyle = isAiTurn(match) ? '#60A5FA' : '#FFE600';
       ctx.lineWidth = 2;
-      roundRectPath(ctx, 210, 554, 380, 32, 16);
+      roundRectPath(ctx, 200, 554, 400, 32, 16);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = '#FFE600';
+      ctx.fillStyle = isAiTurn(match) ? '#93C5FD' : '#FFE600';
       ctx.font = '800 13px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
