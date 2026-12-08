@@ -60,15 +60,20 @@ test('createGame starts at frame 1, roll 1 with 10 standing pins and no critter'
   assert.ok(g.pins.every(p => p.standing));
 });
 
-test('simulateRoll: center/pocket shots strike while off-center shots leave spares', () => {
-  const center = L.simulateRoll(L.layoutPins(), 0.5, {});
-  assert.equal(center.gutter, false);
-  assert.equal(center.fallen.length, 10);
-  assert.equal(center.impacts.length, 10);
-  assert.equal(center.path.length, L.STEPS + 1);
+test('simulateRoll: pocket shots strike while dead-center and off-center shots leave spares', () => {
+  const leftPocket = L.simulateRoll(L.layoutPins(), 0.46, {});
+  assert.equal(leftPocket.gutter, false);
+  assert.equal(leftPocket.fallen.length, 10);
+  assert.equal(leftPocket.impacts.length, 10);
+  assert.equal(leftPocket.path.length, L.STEPS + 1);
 
-  const pocket = L.simulateRoll(L.layoutPins(), 0.55, {});
-  assert.equal(pocket.fallen.length, 10);
+  const rightPocket = L.simulateRoll(L.layoutPins(), 0.54, {});
+  assert.equal(rightPocket.fallen.length, 10);
+
+  // Authentic 1999 bowling: dead-center nose hit does NOT strike (leaves pins!).
+  const deadCenter = L.simulateRoll(L.layoutPins(), 0.5, {});
+  assert.equal(deadCenter.gutter, false);
+  assert.ok(deadCenter.fallen.length >= 6 && deadCenter.fallen.length < 10);
 
   const left = L.simulateRoll(L.layoutPins(), 0.38, {});
   assert.equal(left.gutter, false);
@@ -99,15 +104,15 @@ test('simulateRoll: can pick up a single remaining spare pin', () => {
 
 test('simulateRoll: frog and bunny hop across lane and trigger Easter egg without hurting score', () => {
   const tCritter = L.CRITTER_Y / L.BALL_SPEED;
-  const frog = { type: 'frog', x: 0.5 - L.CRITTER_SPEED * tCritter + 0.01, dir: 1 };
-  const hitFrog = L.simulateRoll(L.layoutPins(), 0.5, { critter: frog });
+  const frog = { type: 'frog', x: 0.54 - L.CRITTER_SPEED * tCritter + 0.01, dir: 1 };
+  const hitFrog = L.simulateRoll(L.layoutPins(), 0.54, { critter: frog });
   assert.equal(hitFrog.critterHit, true);
   assert.ok(hitFrog.critterHitAt > 0 && hitFrog.critterHitAt < 1);
   // Authentic 1999 behavior: bonking the frog/bunny does not ruin your strike!
   assert.equal(hitFrog.fallen.length, 10);
 
   const bunny = { type: 'bunny', x: 0.2, dir: -1 };
-  const missedBunny = L.simulateRoll(L.layoutPins(), 0.5, { critter: bunny });
+  const missedBunny = L.simulateRoll(L.layoutPins(), 0.54, { critter: bunny });
   assert.equal(missedBunny.critterHit, false);
   assert.equal(missedBunny.critterHitAt, null);
 });
@@ -194,17 +199,17 @@ test('scoreFrames calculates standard 10-frame bowling scores accurately', () =>
 test('roll progresses frames, strike streaks, spares, dodges, and ends after frame 10', () => {
   const g = L.createGame(1);
 
-  const r1 = L.roll(g, 0.5, { critter: null, dodge: false });
+  const r1 = L.roll(g, 0.46, { critter: null, dodge: false });
   assert.equal(r1.event, 'strike');
   assert.equal(r1.rackReset, true);
   assert.equal(g.frame, 2);
   assert.equal(g.rollInFrame, 1);
 
-  const r2 = L.roll(g, 0.5, { critter: null, dodge: false });
+  const r2 = L.roll(g, 0.54, { critter: null, dodge: false });
   assert.equal(r2.event, 'double');
   assert.equal(g.frame, 3);
 
-  const r3 = L.roll(g, 0.5, { critter: null, dodge: false });
+  const r3 = L.roll(g, 0.46, { critter: null, dodge: false });
   assert.equal(r3.event, 'turkey');
   assert.equal(g.strikeStreak, 3);
 
@@ -214,14 +219,14 @@ test('roll progresses frames, strike streaks, spares, dodges, and ends after fra
   assert.equal(g.frame, 4);
   assert.equal(g.rollInFrame, 2);
 
-  const r5 = L.roll(g, 0.5, { critter: null, dodge: false });
+  const r5 = L.roll(g, 0.46, { critter: null, dodge: false });
   assert.equal(r5.event, 'spare');
   assert.equal(r5.rackReset, true);
   assert.equal(g.frame, 5);
   assert.equal(g.rollInFrame, 1);
 
   // Forced cheeky sidestep dodge event on roll 1.
-  const rDodge = L.roll(g, 0.5, { critter: null, dodge: true });
+  const rDodge = L.roll(g, 0.46, { critter: null, dodge: true });
   assert.ok(rDodge.dodgedPin);
   assert.equal(rDodge.event, 'dodge');
   assert.equal(g.frame, 5);
@@ -234,7 +239,7 @@ test('roll progresses frames, strike streaks, spares, dodges, and ends after fra
     L.roll(g, 0.05, { critter: null, dodge: false });
   }
   assert.equal(g.over, true);
-  assert.equal(L.roll(g, 0.5), null);
+  assert.equal(L.roll(g, 0.46), null);
 });
 
 test('10th frame grants bonus rolls on strike or spare', () => {
@@ -242,23 +247,23 @@ test('10th frame grants bonus rolls on strike or spare', () => {
   for (let i = 0; i < 18; i++) L.roll(g, 0.05, { critter: null, dodge: false });
   assert.equal(g.frame, 10);
 
-  const b1 = L.roll(g, 0.5, { critter: null, dodge: false });
+  const b1 = L.roll(g, 0.46, { critter: null, dodge: false });
   assert.equal(b1.event, 'strike');
   assert.equal(b1.rackReset, true);
   assert.equal(g.rollInFrame, 2);
 
-  const b2 = L.roll(g, 0.5, { critter: null, dodge: false });
+  const b2 = L.roll(g, 0.54, { critter: null, dodge: false });
   assert.equal(b2.rackReset, true);
   assert.equal(g.rollInFrame, 3);
 
-  const b3 = L.roll(g, 0.5, { critter: null, dodge: false });
+  const b3 = L.roll(g, 0.46, { critter: null, dodge: false });
   assert.equal(g.over, true);
   assert.equal(b3.score, 30);
 
   const g2 = L.createGame(3);
   for (let i = 0; i < 18; i++) L.roll(g2, 0.05, { critter: null, dodge: false });
   L.roll(g2, 0.05, { critter: null, dodge: false });
-  const sp = L.roll(g2, 0.5, { critter: null, dodge: false });
+  const sp = L.roll(g2, 0.46, { critter: null, dodge: false });
   assert.equal(sp.event, 'spare');
   assert.equal(sp.rackReset, true);
   assert.equal(g2.rollInFrame, 3);
@@ -268,7 +273,7 @@ test('10th frame grants bonus rolls on strike or spare', () => {
 
   const g3 = L.createGame(4);
   for (let i = 0; i < 18; i++) L.roll(g3, 0.05, { critter: null, dodge: false });
-  L.roll(g3, 0.5, { critter: null, dodge: false });
+  L.roll(g3, 0.46, { critter: null, dodge: false });
   const open2 = L.roll(g3, 0.28, { critter: null, dodge: false });
   assert.equal(open2.rackReset, false);
   assert.equal(g3.pins.filter(p => p.standing).length, 9);
@@ -278,9 +283,9 @@ test('10th frame grants bonus rolls on strike or spare', () => {
   // 10th frame strike, gutter, then clearing all 10 on roll 3 is a spare.
   const g4 = L.createGame(8);
   for (let i = 0; i < 18; i++) L.roll(g4, 0.05, { critter: null, dodge: false });
-  L.roll(g4, 0.5, { critter: null, dodge: false });
+  L.roll(g4, 0.46, { critter: null, dodge: false });
   L.roll(g4, 0.05, { critter: null, dodge: false });
-  const sp3 = L.roll(g4, 0.5, { critter: null, dodge: false });
+  const sp3 = L.roll(g4, 0.46, { critter: null, dodge: false });
   assert.equal(sp3.event, 'spare');
   assert.equal(sp3.score, 20);
   assert.deepEqual(sp3.frames[9].symbols, ['X', '-', '/']);

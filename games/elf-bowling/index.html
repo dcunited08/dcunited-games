@@ -113,14 +113,21 @@
     align-items: center;
     justify-content: center;
     gap: 10px;
-    background: rgba(242, 248, 255, 0.9);
+    background: rgba(242, 248, 255, 0.92);
     border-radius: 10px;
     text-align: center;
-    padding: 20px;
+    padding: 18px 20px;
   }
   .overlay[hidden] { display: none; }
   .overlay h2 { margin: 0; font-size: 28px; }
-  .overlay p { margin: 0; color: var(--muted); max-width: 280px; line-height: 1.4; }
+  .overlay p { margin: 0; color: var(--muted); max-width: 290px; line-height: 1.45; }
+  .overlay .poem {
+    font-size: 13.5px;
+    font-style: italic;
+    color: var(--text);
+    white-space: pre-line;
+    line-height: 1.45;
+  }
   button {
     font: inherit;
     color: var(--text);
@@ -190,14 +197,17 @@
   <span>Best <b id="best">0</b></span>
 </div>
 <button id="action" type="button">Play</button>
-<p class="help">Classic 1999 split-screen bowling! Time the glowing arrow in front of Santa and tap (or Space) to bowl. Watch the cheeky elves up close in the top pin cam — and look out for the frog, bunny, and reindeer!</p>
+<p class="help">Classic 1999 split-screen bowling! Aim just beside the doubled center arrows for a pocket strike, and tap (or Space) to bowl. Watch the cheeky elves up close in the top pin cam!</p>
 </div>
 <div class="board-area">
 <div class="board">
   <canvas id="game" width="400" height="500" aria-label="Elf Bowling split-screen lane"></canvas>
   <div class="overlay" id="overlay">
     <h2 id="overlay-title">Elf Bowling</h2>
-    <p id="overlay-text">The elves are on strike! Time the glowing arrow and tap once to bowl 10 classic frames as Santa.</p>
+    <p id="overlay-text" class="poem">The elves went on strike in the North Pole snow,
+Demanding more cocoa and half the toy load.
+Grab Santa's blue ball, aim just off dead center,
+And bowl all ten frames in this holiday winter!</p>
     <button id="start" type="button">Play</button>
   </div>
 </div>
@@ -343,7 +353,7 @@
     }
   }
 
-  const PROTEST_SIGNS = ['ON STRIKE!', 'MORE COCOA!', 'MISS ME!', 'SNOW DAY!', 'NICE TRY!'];
+  const PROTEST_SIGNS = ['ON STRIKE!', 'FEWER TOYS!', 'MORE BREAKS!', 'MORE COCOA!', 'SNOW DAY!', 'MISS ME!'];
   const GUTTER_QUIPS = ['GUTTER BALL!', 'ELF, ELF, BABY!', 'HO-HO-NO!', 'Nice try, Santa!'];
   const IMPATIENT_QUIPS = ['THROW IT, SANTA!', 'ANY DAY NOW!', "WE'RE FREEZING!"];
   const LIGHT_COLORS = ['#ef4444', '#facc15', '#22c55e', '#38bdf8'];
@@ -504,6 +514,7 @@
       danceUntil = now + 4000;
       setPhase('over');
       overlayTitle.textContent = r.score === 300 ? 'Perfect 300!' : 'Game over';
+      overlayText.classList.remove('poem');
       overlayText.textContent = `Final score: ${r.score}${u.isNew ? ' — new best!' : ''}`;
       startBtn.textContent = 'Play again';
       overlay.hidden = false;
@@ -1134,8 +1145,18 @@
     }
     ctx.restore();
 
-    // Glowing 9-arrow sweeping bar in front of Santa.
+    // Glowing 9-arrow sweeping bar in front of Santa (with classic 1999 doubled center arrows!).
     const mid = (L.ARROW_COUNT - 1) / 2;
+    const drawChevron = (dy) => {
+      ctx.beginPath();
+      ctx.moveTo(0, -8 + dy);
+      ctx.lineTo(-6, 4 + dy);
+      ctx.lineTo(0, 1.5 + dy);
+      ctx.lineTo(6, 4 + dy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    };
     for (let i = 0; i < L.ARROW_COUNT; i++) {
       const axFrac = 0.055 + (i / (L.ARROW_COUNT - 1)) * 0.89;
       const ayFrac = 0.16 - Math.abs(i - mid) * 0.016;
@@ -1143,6 +1164,7 @@
       const py = laneY(ayFrac);
       const lit = curAim !== null && Math.abs(curAim - axFrac) < 0.085;
       const isGutterArrow = i === 0 || i === L.ARROW_COUNT - 1;
+      const isCenter = i === mid;
       ctx.save();
       ctx.translate(px, py);
       if (lit) { ctx.shadowColor = isGutterArrow ? '#ef4444' : '#f59e0b'; ctx.shadowBlur = 10; }
@@ -1151,8 +1173,12 @@
         : (isGutterArrow ? 'rgba(220, 38, 38, 0.28)' : 'rgba(3, 105, 161, 0.28)');
       ctx.strokeStyle = lit ? '#78350f' : 'rgba(15, 35, 64, 0.22)';
       ctx.lineWidth = 1.1;
-      ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(-6, 4); ctx.lineTo(0, 1.5); ctx.lineTo(6, 4); ctx.closePath();
-      ctx.fill(); ctx.stroke();
+      if (isCenter) {
+        drawChevron(-6);
+        drawChevron(4);
+      } else {
+        drawChevron(0);
+      }
       ctx.restore();
     }
 

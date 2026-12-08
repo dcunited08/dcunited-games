@@ -9,7 +9,7 @@
 (function (root) {
   const FRAMES = 10;
   const ARROW_COUNT = 9;
-  const BALL_R = 0.044;
+  const BALL_R = 0.039;
   const PIN_R = 0.030;
   const GUTTER_X = 0.11;
   const BALL_SPEED = 1.05;
@@ -93,7 +93,7 @@
 
     const path = [{ x: bx, y: by, gutter }];
     const hitDist = BALL_R + PIN_R;
-    const pinHitDist = PIN_R * 2.25;
+    const pinHitDist = PIN_R * 2.45;
 
     for (let s = 1; s <= STEPS; s++) {
       const t = s / STEPS;
@@ -311,7 +311,7 @@
     const dodgeRoll = nextRandom(game);
     const dodgeSide = nextRandom(game);
     const headpinStanding = game.pins[0] && game.pins[0].standing;
-    const organicDodge = prevFrame >= 3 && prevRollInFrame === 1 && headpinStanding && Math.abs(aim - 0.5) < 0.06 && dodgeRoll < DODGE_CHANCE;
+    const organicDodge = prevFrame >= 3 && prevRollInFrame === 1 && headpinStanding && Math.abs(aim - 0.5) < 0.07 && dodgeRoll < DODGE_CHANCE;
     const doDodge = opts.dodge !== undefined ? (opts.dodge && headpinStanding) : organicDodge;
 
     const sim = simulateRoll(game.pins, aim, {
