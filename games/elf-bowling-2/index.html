@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Elves in Paradise: Elf Bowling 2</title>
+<link rel="stylesheet" href="../shared.css">
+<link rel="stylesheet" href="style.css">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    height: 100vh;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 12px;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .panel { display: contents; }
+  .board-area {
+    order: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    container-type: size;
+    width: min(100%, 820px);
+    flex: 1 1 0;
+    min-height: 220px;
+  }
+  #action, .help { order: 2; }
+  @media (min-aspect-ratio: 4/3) {
+    body { flex-direction: row; align-items: stretch; justify-content: center; gap: 24px; }
+    .panel {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 10px;
+      width: min(300px, 30vw);
+      flex: none;
+      overflow-y: auto;
+    }
+    .panel > * { width: 100%; max-width: none; }
+    .board-area { order: 0; flex: 1 1 0; width: auto; height: auto; min-width: 0; min-height: 0; }
+  }
+  @media (max-height: 520px) { body { padding: 6px; gap: 6px; } .panel { gap: 6px; } }
+  @media (max-height: 680px) { .help { display: none; } }
+</style>
+</head>
+<body>
+<div class="panel">
+  <nav class="game-nav">
+    <a class="back-link" href="../../index.html">← All games</a>
+  </nav>
+  <header>
+    <h1>Elf Bowling 2</h1>
+  </header>
+  <div class="scores" aria-label="Match summary">
+    <span>Round <b id="hud-round">1/3</b></span>
+    <span>Score <b id="hud-score">0 – 0</b></span>
+    <span>Turn <b id="hud-turn">Ready</b></span>
+  </div>
+  <button id="action" type="button">Start 2-Player Match</button>
+  <p class="help">Elves in Paradise! 3-step shuffleboard: click or press Space to <b>Grab</b>, <b>Lock Aim</b>, and <b>Launch</b>. Watch the tilting Storm Meter and keep elves off the rails and out of the sharks!</p>
+</div>
+
+<div class="board-area">
+  <div class="board">
+    <canvas id="game" width="800" height="600" aria-label="Elves in Paradise: Elf Bowling 2 deck"></canvas>
+
+    <div class="overlay" id="title-overlay">
+      <div class="parchment">
+        <span class="phase-badge">S.S. Kringle Cruise</span>
+        <h2>Elves in Paradise: Elf Bowling 2</h2>
+        <p>After the 1999 North Pole strike, Santa's elves demanded a tropical cruise to Micronesia. Now Santa's elder brother <b>Dingle Kringle</b> challenges him to a 3-round deck shuffleboard showdown!</p>
+        <p>Click/tap or press <b>Spacebar</b> in 3 beats: <b>Grab</b> → <b>Aim</b> → <b>Power</b>.</p>
+      </div>
+      <div class="btn-row">
+        <button id="btn-2p" class="btn-primary" type="button">2 PLAYER</button>
+        <button id="btn-1p" type="button" title="1-Player AI launches in Phase 2">1 PLAYER (2P Preview)</button>
+        <button id="btn-rules" type="button">RULES</button>
+      </div>
+    </div>
+
+    <div class="overlay" id="gameover-overlay" hidden>
+      <div class="parchment">
+        <h2 id="winner-title">GAME OVER</h2>
+        <p id="winner-summary"></p>
+      </div>
+      <div class="btn-row">
+        <button id="btn-rematch" class="btn-primary" type="button">PLAY AGAIN</button>
+        <button id="btn-title" type="button">TITLE SCREEN</button>
+      </div>
+    </div>
+
+    <div class="overlay" id="rules-overlay" hidden>
+      <div class="parchment">
+        <h2>How to Play</h2>
+        <ul class="rules-list">
+          <li><b>3 Rounds, 4 Throws Each:</b> Alternate launching elves down the deck. Every surviving elf scores at round end!</li>
+          <li><b>Scoring Zones:</b> <code>100</code>, <code>200</code>, <code>300</code>, and the nerve-wracking <code>400</code> Hang-10 stern edge.</li>
+          <li><b>Hazards:</b> Overshoot past <code>400</code> and the sharks get dinner; slide off either side rail for 0 points.</li>
+          <li><b>Storm Meter:</b> Ship roll curves your slide—gentle in Round 1, rough in Round 2, hurricane force in Round 3!</li>
+          <li><b>Collisions:</b> Bump opponents overboard or nudge your own elves into higher zones.</li>
+        </ul>
+      </div>
+      <button id="btn-close-rules" class="btn-primary" type="button">BACK TO DECK</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="main.js"></script>
+</body>
+</html>
