@@ -5,10 +5,10 @@
 import {
   LAUNCH_X,
   LAUNCH_Y,
+  ELF_RADIUS,
   ZONE_BOUNDS,
-  FRICTION_ACCEL,
-  MIN_LAUNCH_SPEED,
-  MAX_LAUNCH_SPEED,
+  MIN_TARGET_Y,
+  MAX_TARGET_Y,
   clamp,
   computeStormAccel,
   getZonePoints,
@@ -27,9 +27,25 @@ export function gaussianRandom(rng = Math.random) {
 }
 
 export function powerForTargetY(targetY) {
-  const distance = Math.max(100, targetY - LAUNCH_Y);
-  const v0 = Math.sqrt(2 * FRICTION_ACCEL * distance);
-  return clamp((v0 - MIN_LAUNCH_SPEED) / (MAX_LAUNCH_SPEED - MIN_LAUNCH_SPEED), 0, 1);
+  return clamp((targetY - MIN_TARGET_Y) / (MAX_TARGET_Y - MIN_TARGET_Y), 0, 1);
+}
+
+function isBlockedByFriendlyElf(elves, target) {
+  const dx = target.x - LAUNCH_X;
+  const dy = target.y - LAUNCH_Y;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq <= 1) return false;
+  for (const ally of elves) {
+    if (ally.status !== 'on_deck' || ally.ownerId !== 'dingle') continue;
+    if (ally.y >= target.y - ELF_RADIUS) continue;
+    const t = clamp(((ally.x - LAUNCH_X) * dx + (ally.y - LAUNCH_Y) * dy) / lenSq, 0, 1);
+    const projX = LAUNCH_X + dx * t;
+    const projY = LAUNCH_Y + dy * t;
+    if (Math.hypot(ally.x - projX, ally.y - projY) < ELF_RADIUS * 2.2) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function findKnockbackTarget(elves) {
@@ -40,6 +56,7 @@ export function findKnockbackTarget(elves) {
     if (elf.status !== 'on_deck') continue;
     if (elf.ownerId !== 'santa') continue;
     if (elf.y < ZONE_BOUNDS.Z200) continue;
+    if (isBlockedByFriendlyElf(elves, elf)) continue;
 
     const baseVal = getZonePoints(elf.y) * (elf.multiplier || 1);
     const priority = baseVal + (elf.y - ZONE_BOUNDS.Z200) * 0.25;

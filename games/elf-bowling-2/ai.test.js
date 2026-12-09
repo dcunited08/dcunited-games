@@ -99,3 +99,12 @@ test('planDingleShot tightens aim/power variance from Round 1 to Round 3', () =>
   assert.ok(r1.aimSigma > r3.aimSigma);
   assert.ok(r1.powerSigma > r3.powerSigma);
 });
+
+test('findKnockbackTarget avoids ramming Dingle own elf blocking the shot corridor', () => {
+  const santaTarget = createElf({ id: 1, ownerId: 'santa', x: 150, y: 1120, multiplier: 2 });
+  const dingleBlocker = createElf({ id: 2, ownerId: 'dingle', x: 150, y: 980, multiplier: 3 });
+  assert.equal(findKnockbackTarget([santaTarget, dingleBlocker]), null);
+
+  const openSanta = createElf({ id: 3, ownerId: 'santa', x: 220, y: 1080, multiplier: 1 });
+  assert.equal(findKnockbackTarget([santaTarget, dingleBlocker, openSanta]).id, 3);
+});

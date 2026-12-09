@@ -18,11 +18,12 @@ import {
   resetIcebergForRound,
   tickIceberg,
   handleIcebergClick,
+  isInIcebergZone,
   getIcebergBonusRecipient,
 } from './iceberg.js';
 import { loadGagsData } from './gags.js';
 import { SoundEngine } from './audio.js';
-import { loadStats, recordMatchResult } from './storage.js';
+import { loadStats, recordMatchResult, loadPrefs, savePrefs } from './storage.js';
 import { Renderer, CANVAS_W, CANVAS_H, HUD_RECTS } from './renderer.js';
 
 const canvas = document.getElementById('game');
@@ -69,11 +70,31 @@ const winnerSummary = document.getElementById('winner-summary');
 const winnerBadge = document.getElementById('winner-badge');
 
 let stats = loadStats();
+let prefs = loadPrefs();
 let lastResultRecorded = false;
 let lastIsNewBest = false;
 let lastTimestamp = 0;
 let accumulator = 0;
 let elapsedSec = 0;
+let quitConfirmTimer = 0;
+
+// Restore saved audio and UI preferences
+sound.setMuted(prefs.muted);
+renderer.soundMuted = prefs.muted;
+muteBtn.setAttribute('aria-pressed', String(prefs.muted));
+muteBtn.textContent = prefs.muted ? '🔇 Muted' : '🔊 Sound';
+match.classicChaos = prefs.classicChaos;
+chaosToggle.checked = prefs.classicChaos;
+hideHelpToggle.checked = prefs.hideHelp;
+helpCopy.hidden = prefs.hideHelp;
+
+function persistPrefs() {
+  savePrefs({
+    muted: sound.muted,
+    classicChaos: match.classicChaos,
+    hideHelp: hideHelpToggle.checked,
+  });
+}
 
 function hitTestRect(x, y, rect) {
   return x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
@@ -93,6 +114,7 @@ function toggleMute() {
   renderer.soundMuted = nextMuted;
   muteBtn.setAttribute('aria-pressed', String(nextMuted));
   muteBtn.textContent = nextMuted ? '🔇 Muted' : '🔊 Sound';
+  persistPrefs();
 }
 
 function syncUI() {
@@ -183,10 +205,15 @@ function syncUI() {
         : match.activeGag
           ? 'Skip Gag'
           : 'Continue';
+  } else if (match.state === STATES.TURN_RESOLUTION) {
+    actionBtn.disabled = false;
+    actionBtn.textContent = 'Continue';
+  } else if (match.state === STATES.ROUND_SCORING) {
+    actionBtn.disabled = false;
+    actionBtn.textContent = 'Skip Scoring';
   } else {
     actionBtn.disabled = true;
-    actionBtn.textContent =
-      match.state === STATES.ROUND_SCORING ? 'Scoring Round…' : 'Sliding…';
+    actionBtn.textContent = 'Sliding…';
   }
 }
 
@@ -212,10 +239,17 @@ function handleEvents(events) {
       sound.playCollision();
     } else if (ev === 'side_fall') {
       sound.playSideFall();
+      const splashes = (match.lastSplashEvents || []).filter((s) => s.type === 'side_fall');
+      for (const s of splashes) renderer.spawnSplash(s.x, s.y, match.camY);
     } else if (ev === 'shark_out') {
       sound.playSharkChomp();
-      const active = match.elves.find((e) => e.id === match.activeElfId);
-      if (active) renderer.spawnSplash(active.x, 1200, match.camY);
+      const splashes = (match.lastSplashEvents || []).filter((s) => s.type === 'shark_out');
+      if (splashes.length > 0) {
+        for (const s of splashes) renderer.spawnSplash(s.x, 1200, match.camY);
+      } else {
+        const active = match.elves.find((e) => e.id === match.activeElfId);
+        if (active) renderer.spawnSplash(active.x, 1200, match.camY);
+      }
     } else if (ev === 'fart') {
       sound.playFart();
     } else if (ev === 'round_complete') {
@@ -250,11 +284,26 @@ function beginMode(mode) {
 function returnToTitle() {
   sound.stopSlide();
   rulesOverlay.hidden = true;
+  quitConfirmTimer = 0;
+  renderer.quitConfirming = false;
+  renderer.particles.length = 0;
+  renderer.stormMeterDrop = 0;
   match.state = STATES.TITLE_SCREEN;
   match.round = 1;
   match.isSuddenDeath = false;
   match.scores = { santa: 0, dingle: 0 };
+  match.throwsLeft = { santa: 4, dingle: 4 };
+  match.throwsTaken = { santa: 0, dingle: 0 };
   match.elves = [];
+  match.activeElfId = null;
+  match.aiPlan = null;
+  match.activeGag = null;
+  match.activeInterruption = null;
+  match.speechBubble = null;
+  match.scoringQueue = [];
+  match.scoringElfId = null;
+  match.lastSplashEvents = [];
+  match.turnKnockouts = 0;
   match.camY = 0;
   resetIcebergForRound(iceberg);
   syncUI();
@@ -277,6 +326,7 @@ function triggerPrimaryAction() {
 }
 
 canvas.addEventListener('pointerdown', (ev) => {
+  if (ev.button !== 0 || !ev.isPrimary) return;
   ev.preventDefault();
   sound.unlock();
   if (!rulesOverlay.hidden) return;
@@ -293,11 +343,19 @@ canvas.addEventListener('pointerdown', (ev) => {
     return;
   }
 
-  // 1. Top-right HUD control pod buttons
+  // 1. Top-right HUD control pod buttons (2-tap QUIT confirmation prevents accidental match loss)
   if (hitTestRect(x, y, HUD_RECTS.quitBtn)) {
-    returnToTitle();
+    if (quitConfirmTimer > 0) {
+      returnToTitle();
+    } else {
+      quitConfirmTimer = 2.5;
+      renderer.quitConfirming = true;
+    }
     return;
   }
+  quitConfirmTimer = 0;
+  renderer.quitConfirming = false;
+
   if (hitTestRect(x, y, HUD_RECTS.helpBtn)) {
     sound.stopSlide();
     rulesOverlay.hidden = false;
@@ -308,7 +366,7 @@ canvas.addEventListener('pointerdown', (ev) => {
     return;
   }
 
-  // 2. Iceberg Bonus Mini-Game hitboxes (independent of deck launch!)
+  // 2. Iceberg Bonus Mini-Game hitboxes (isolated so near-misses never misfire deck shots)
   const bonusRecipient = getIcebergBonusRecipient(match);
   if (bonusRecipient) {
     const iceHit = handleIcebergClick(iceberg, x, y);
@@ -320,6 +378,7 @@ canvas.addEventListener('pointerdown', (ev) => {
       syncUI();
       return;
     }
+    if (isInIcebergZone(x, y)) return;
   }
 
   // 3. Deck launch action
@@ -327,14 +386,43 @@ canvas.addEventListener('pointerdown', (ev) => {
 });
 
 window.addEventListener('keydown', (ev) => {
+  if (ev.repeat) return;
+  if (ev.code === 'Escape' && !rulesOverlay.hidden) {
+    rulesOverlay.hidden = true;
+    return;
+  }
+  if (ev.code === 'KeyM') {
+    toggleMute();
+    return;
+  }
+  if (!rulesOverlay.hidden) return;
+
+  if (match.state === STATES.COIN_TOSS && match.coinToss.phase === 'choose') {
+    if (ev.code === 'KeyH') {
+      ev.preventDefault();
+      btnHeads.click();
+      return;
+    }
+    if (ev.code === 'KeyT') {
+      ev.preventDefault();
+      btnTails.click();
+      return;
+    }
+  }
+
   if (ev.code === 'Space') {
+    if (ev.target && ev.target.closest('button, input, a, label')) return;
     ev.preventDefault();
     triggerPrimaryAction();
-  } else if (ev.code === 'KeyM') {
-    toggleMute();
-  } else if (ev.code === 'Escape' && !rulesOverlay.hidden) {
-    rulesOverlay.hidden = true;
   }
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) sound.stopSlide();
+  lastTimestamp = 0;
+});
+window.addEventListener('blur', () => {
+  sound.stopSlide();
 });
 
 btn1p.addEventListener('click', () => beginMode('1p'));
@@ -372,9 +460,11 @@ muteBtn.addEventListener('click', toggleMute);
 
 chaosToggle.addEventListener('change', () => {
   match.classicChaos = chaosToggle.checked;
+  persistPrefs();
 });
 hideHelpToggle.addEventListener('change', () => {
   helpCopy.hidden = hideHelpToggle.checked;
+  persistPrefs();
 });
 
 function updateSlideAudio() {
@@ -396,6 +486,11 @@ function frame(timestamp) {
   const frameDt = Math.min(0.05, (timestamp - lastTimestamp) / 1000);
   lastTimestamp = timestamp;
   elapsedSec += frameDt;
+
+  if (quitConfirmTimer > 0) {
+    quitConfirmTimer = Math.max(0, quitConfirmTimer - frameDt);
+    renderer.quitConfirming = quitConfirmTimer > 0;
+  }
 
   if (rulesOverlay.hidden) {
     accumulator += frameDt;

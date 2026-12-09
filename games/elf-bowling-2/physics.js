@@ -22,8 +22,10 @@ export const ZONE_BOUNDS = {
 export const FRICTION_ACCEL = 220;
 export const STOP_SPEED = 6;
 export const K_TILT = 340;
-export const MIN_LAUNCH_SPEED = 340;
-export const MAX_LAUNCH_SPEED = 780;
+export const MIN_TARGET_Y = 520;
+export const MAX_TARGET_Y = 1265;
+export const MIN_LAUNCH_SPEED = 464;
+export const MAX_LAUNCH_SPEED = 755;
 export const SIDE_FALL_DURATION = 0.9;
 export const SHARK_OUT_DURATION = 1.3;
 
@@ -113,19 +115,29 @@ export function createElf({
   };
 }
 
+export function predictStoppingY(powerNorm) {
+  const clampedPower = clamp(powerNorm, 0, 1);
+  return MIN_TARGET_Y + clampedPower * (MAX_TARGET_Y - MIN_TARGET_Y);
+}
+
 export function computeLaunchVelocity(aimNorm, powerNorm) {
   const clampedAim = clamp(aimNorm, -1, 1);
   const clampedPower = clamp(powerNorm, 0, 1);
-  const speed = MIN_LAUNCH_SPEED + clampedPower * (MAX_LAUNCH_SPEED - MIN_LAUNCH_SPEED);
 
   // Aim maps across the 10-column deck lane toward a far target at y = 1000
   const targetDx = clampedAim * 135;
   const targetDy = 970;
-  const invLen = 1 / Math.hypot(targetDx, targetDy);
+  const rayLen = Math.hypot(targetDx, targetDy);
+  const cosAngle = targetDy / rayLen;
+
+  // Map power linearly to calm-sea stopping y so the visual power meter matches physics
+  const targetY = predictStoppingY(clampedPower);
+  const travelDist = Math.max(80, (targetY - LAUNCH_Y) / cosAngle);
+  const speed = Math.sqrt(2 * FRICTION_ACCEL * travelDist) + 0.5 * FRICTION_ACCEL * FIXED_DT;
 
   return {
-    vx: speed * targetDx * invLen,
-    vy: speed * targetDy * invLen,
+    vx: speed * (targetDx / rayLen),
+    vy: speed * cosAngle,
     speed,
   };
 }
@@ -200,9 +212,9 @@ export function stepPhysics(elves, { round = 1, stormTime = 0, dt = FIXED_DT } =
         const overlap = (minDist - dist) * 0.5;
 
         a.x -= nx * overlap;
-        a.y -= ny * overlap;
+        a.y = Math.max(0, a.y - ny * overlap);
         b.x += nx * overlap;
-        b.y += ny * overlap;
+        b.y = Math.max(0, b.y + ny * overlap);
 
         const rvx = b.vx - a.vx;
         const rvy = b.vy - a.vy;
@@ -283,17 +295,18 @@ export function stepPhysics(elves, { round = 1, stormTime = 0, dt = FIXED_DT } =
   return { collisions, events, allStopped, anyAnimating };
 }
 
-// Exact camera-follow perspective projection from VISUAL_SPEC.md
+// Elevated camera-follow perspective projection tuned so 100-400 scoring zones
+// stay tall and legible from the launch line while clearing the left minimap.
 export function projectDeckPoint(x, y, camY, canvasW, canvasH) {
-  const horizonY = canvasH * 0.50;
-  const focal = 260;
-  const camHeight = 145;
-  const z = (y - camY) + 180;
+  const horizonY = canvasH * 0.35;
+  const focal = 620;
+  const camHeight = 350;
+  const z = (y - camY) + 620;
 
-  const safeZ = Math.max(20, z);
+  const safeZ = Math.max(40, z);
   const scale = focal / safeZ;
 
-  const screenX = (canvasW * 0.50) + (x - 150) * scale * 2.15;
+  const screenX = (canvasW * 0.50) + (x - 150) * scale * 1.90;
   const screenY = horizonY + (camHeight * scale);
 
   return { screenX, screenY, scale };

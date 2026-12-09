@@ -2,10 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ICEBERG_POINTS,
+  MAX_ICEBERG_POINTS_PER_ROUND,
   createIcebergState,
   resetIcebergForRound,
   tickIceberg,
   handleIcebergClick,
+  isInIcebergZone,
   getIcebergBonusRecipient,
 } from './iceberg.js';
 import { STATES } from './fsm.js';
@@ -163,5 +165,44 @@ test('tickIceberg cleans up expired callouts, off-screen floaters, falling pengu
   assert.equal(ice.penguins.length, 0);
   assert.equal(ice.callouts.length, 0);
   assert.equal(ice.sinkProgress, 1);
+});
+
+test('floating penguins stay clear of right Control Pod, isInIcebergZone isolates clicks, and round points are capped', () => {
+  const ice = createIcebergState();
+  // Even with rng pushing maximum right drift, floaters must stay left of the Control Pod (x < 668)
+  for (let i = 0; i < 900; i++) {
+    tickIceberg(ice, 1 / 60, () => 0.99);
+    for (const p of ice.penguins) {
+      if (p.state === 'floating') {
+        assert.ok(p.x < 668, `Floating penguin drifted behind Control Pod at x=${p.x}`);
+      }
+    }
+  }
+
+  assert.equal(isInIcebergZone(625, 220), true);
+  assert.equal(isInIcebergZone(400, 500), false);
+
+  // Round bonus cap prevents infinite camping
+  const ice2 = createIcebergState();
+  let totalPts = 0;
+  for (let n = 0; n < 6; n++) {
+    ice2.penguins.push({
+      id: 100 + n,
+      state: 'climbing',
+      side: 'left',
+      x: 610,
+      y: 250,
+      vx: 0,
+      vy: 0,
+      balloonColor: 'red',
+      balloonIntact: false,
+      progress: 0.5,
+    });
+    const res = handleIcebergClick(ice2, 610, 240);
+    totalPts += res.points;
+  }
+  assert.equal(totalPts, MAX_ICEBERG_POINTS_PER_ROUND);
+  resetIcebergForRound(ice2);
+  assert.equal(ice2.roundPoints, 0);
 });
 

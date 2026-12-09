@@ -4,6 +4,7 @@
 export class SoundEngine {
   constructor() {
     this.ctx = null;
+    this.masterGain = null;
     this.muted = false;
     this.noiseBuffer = null;
     this.slideNode = null;
@@ -18,6 +19,9 @@ export class SoundEngine {
     if (!AudioCtx) return null;
     if (!this.ctx) {
       this.ctx = new AudioCtx();
+      this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.value = 1;
+      this.masterGain.connect(this.ctx.destination);
       this.noiseBuffer = this.createNoiseBuffer(this.ctx);
     }
     if (this.ctx.state === 'suspended') {
@@ -28,6 +32,9 @@ export class SoundEngine {
 
   setMuted(muted) {
     this.muted = Boolean(muted);
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 1, this.ctx.currentTime, 0.015);
+    }
     if (this.muted) {
       this.stopSlide();
     }
@@ -58,7 +65,7 @@ export class SoundEngine {
     g.gain.linearRampToValueAtTime(gain, now + Math.min(0.015, duration * 0.2));
     g.gain.exponentialRampToValueAtTime(0.0001, now + duration);
     osc.connect(g);
-    g.connect(ctx.destination);
+    g.connect(this.masterGain || ctx.destination);
     osc.start(now);
     osc.stop(now + duration + 0.02);
   }
@@ -78,7 +85,7 @@ export class SoundEngine {
     g.gain.exponentialRampToValueAtTime(0.0001, now + duration);
     src.connect(filter);
     filter.connect(g);
-    g.connect(ctx.destination);
+    g.connect(this.masterGain || ctx.destination);
     src.start(now);
     src.stop(now + duration + 0.02);
   }
@@ -129,7 +136,7 @@ export class SoundEngine {
       g.gain.value = 0.0001;
       src.connect(filter);
       filter.connect(g);
-      g.connect(ctx.destination);
+      g.connect(this.masterGain || ctx.destination);
       src.start();
       this.slideNode = src;
       this.slideFilter = filter;
@@ -209,8 +216,8 @@ export class SoundEngine {
   }
 
   playCoinToss() {
-    this.tone(240, 0.25, 0.22, { type: 'sine', gain: 0.13, endFreq: 720 });
-    this.tone(130, 1.55, 0.18, { type: 'triangle', gain: 0.16, endFreq: 65 });
+    this.tone(240, 0.72, 0.24, { type: 'sine', gain: 0.13, endFreq: 720 });
+    this.tone(130, 1.72, 0.18, { type: 'triangle', gain: 0.16, endFreq: 65 });
   }
 
   playRoundComplete() {
