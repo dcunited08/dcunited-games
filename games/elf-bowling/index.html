@@ -590,6 +590,7 @@ and bowl your best!</p>
 
     flight = null;
     if (game.over) {
+      disarmRestart();
       const u = L.updateBest(best, r.score);
       best = u.best;
       bestEl.textContent = best;
@@ -715,8 +716,10 @@ and bowl your best!</p>
     // Pointy elf hat with golden jingle bell (popped off and flying away for 'hat' reactions).
     ctx.save();
     if (hatOff) {
-      ctx.translate(hatOff.dx * s, hatOff.dy * s);
+      ctx.rotate(-angle);
+      ctx.translate(hatOff.dx * s, hatOff.dy * s - s * 1.85);
       ctx.rotate(hatOff.rot);
+      ctx.translate(0, s * 1.85);
     }
     if (crookedHat) {
       ctx.translate(s * 0.15, -s * 1.52);
@@ -939,8 +942,9 @@ and bowl your best!</p>
     ctx.restore();
   }
 
-  function drawSpeechBubble(x, y, text, minY = 26) {
+  function drawSpeechBubble(x, y, text, minY = 26, alpha = 1) {
     ctx.save();
+    ctx.globalAlpha = alpha;
     ctx.font = '700 11.5px system-ui, sans-serif';
     const tw = ctx.measureText(text).width;
     const bw = tw + 16, bh = 23;
@@ -1091,6 +1095,7 @@ and bowl your best!</p>
     const signText = PROTEST_SIGNS[game.frame % PROTEST_SIGNS.length];
     const activeHatGag = showFreshRack && flight ? flight.nextHatGag : hatGagPin;
     const deferredSigns = [];
+    const deferredYelps = [];
     const drawList = [];
 
     for (const p of pinsToDraw) {
@@ -1107,11 +1112,21 @@ and bowl your best!</p>
           const baseS = pinCamScale(p.y);
           const fx = pinCamX(nx, ny);
           const fy = pinCamY(ny);
+          if (kind === 'yelp') {
+            // Bubble sits off to the side, above the elf, drawn in a top pass with matching fade.
+            const side = fx > W / 2 ? -1 : 1;
+            deferredYelps.push({
+              x: fx + side * (baseS * 2.4 + 24),
+              y: fy - baseS * 2.2,
+              text: L.yelpWord(p.id, flight.result.frame, flight.result.rollInFrame),
+              alpha,
+            });
+          }
           drawList.push({
-            y: kind === 'fly' ? 2 : ny,
+            y: kind === 'fly' ? -1 : ny,
             draw: () => {
               if (kind === 'fly') {
-                // Flies toward the camera: grows and rises while fading.
+                // Flies toward the camera: grows and rises in front of the rack while fading.
                 const grow = 1 + Math.min(dt, 0.9) * 2.4;
                 drawElf(fx, fy - dt * 40, baseS * grow, p.id, 'tumbling', { angle: (imp.vx >= 0 ? 1 : -1) * dt * 5, alpha });
               } else if (kind === 'hat') {
@@ -1126,11 +1141,6 @@ and bowl your best!</p>
                   angle: (imp.vx >= 0 ? 1 : -1) * dt * 11,
                   alpha,
                 });
-                if (kind === 'yelp' && dt < 0.9) {
-                  // Bubble sits off to the side, above the elf, so it never covers the face.
-                  const side = fx > W / 2 ? -1 : 1;
-                  drawSpeechBubble(fx + side * (baseS * 2.4 + 24), fy - baseS * 2.2, L.yelpWord(p.id, flight.result.frame, flight.result.rollInFrame), 14);
-                }
               }
             },
           });
@@ -1188,6 +1198,7 @@ and bowl your best!</p>
     }
     for (const item of drawList) item.draw();
     for (const sg of deferredSigns) drawSignOverlay(sg.x, sg.y, sg.s, sg.text);
+    for (const ylp of deferredYelps) drawSpeechBubble(ylp.x, ylp.y, ylp.text, 14, ylp.alpha);
     ctx.restore();
 
     // Close-up mechanical pinsetter bar dropping down on steel rods!
