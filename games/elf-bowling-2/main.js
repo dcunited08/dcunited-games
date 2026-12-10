@@ -24,7 +24,8 @@ import {
 import { loadGagsData } from './gags.js';
 import { SoundEngine } from './audio.js';
 import { loadStats, recordMatchResult, loadPrefs, savePrefs } from './storage.js';
-import { Renderer, CANVAS_W, CANVAS_H, HUD_RECTS } from './renderer.js';
+import { isPortraitViewport } from './layout.js';
+import { Renderer } from './renderer.js';
 
 const canvas = document.getElementById('game');
 const renderer = new Renderer(canvas);
@@ -47,6 +48,7 @@ const rulesOverlay = document.getElementById('rules-overlay');
 const btn1p = document.getElementById('btn-1p');
 const btn2p = document.getElementById('btn-2p');
 const btnRules = document.getElementById('btn-rules');
+const btnRulesTop = document.getElementById('rules-top');
 const btnCloseRules = document.getElementById('btn-close-rules');
 const btnHeads = document.getElementById('btn-heads');
 const btnTails = document.getElementById('btn-tails');
@@ -78,11 +80,28 @@ let accumulator = 0;
 let elapsedSec = 0;
 let quitConfirmTimer = 0;
 
+function syncCanvasLayout() {
+  const isPortrait = isPortraitViewport(window.innerWidth, window.innerHeight);
+  const isTouch = Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  renderer.setLayout(isPortrait, isTouch);
+}
+
+syncCanvasLayout();
+window.addEventListener('resize', syncCanvasLayout);
+window.addEventListener('orientationchange', syncCanvasLayout);
+
+function renderMuteButton(muted) {
+  muteBtn.setAttribute('aria-pressed', String(muted));
+  muteBtn.setAttribute('aria-label', muted ? 'Unmute sound' : 'Mute sound');
+  muteBtn.innerHTML = muted
+    ? '<span aria-hidden="true">🔇</span><span class="btn-label"> Muted</span>'
+    : '<span aria-hidden="true">🔊</span><span class="btn-label"> Sound</span>';
+}
+
 // Restore saved audio and UI preferences
 sound.setMuted(prefs.muted);
 renderer.soundMuted = prefs.muted;
-muteBtn.setAttribute('aria-pressed', String(prefs.muted));
-muteBtn.textContent = prefs.muted ? '🔇 Muted' : '🔊 Sound';
+renderMuteButton(prefs.muted);
 match.classicChaos = prefs.classicChaos;
 chaosToggle.checked = prefs.classicChaos;
 hideHelpToggle.checked = prefs.hideHelp;
@@ -103,8 +122,8 @@ function hitTestRect(x, y, rect) {
 function getCanvasCoords(ev) {
   const rect = canvas.getBoundingClientRect();
   return {
-    x: ((ev.clientX - rect.left) / rect.width) * CANVAS_W,
-    y: ((ev.clientY - rect.top) / rect.height) * CANVAS_H,
+    x: ((ev.clientX - rect.left) / rect.width) * renderer.w,
+    y: ((ev.clientY - rect.top) / rect.height) * renderer.h,
   };
 }
 
@@ -112,8 +131,7 @@ function toggleMute() {
   const nextMuted = !sound.muted;
   sound.setMuted(nextMuted);
   renderer.soundMuted = nextMuted;
-  muteBtn.setAttribute('aria-pressed', String(nextMuted));
-  muteBtn.textContent = nextMuted ? '🔇 Muted' : '🔊 Sound';
+  renderMuteButton(nextMuted);
   persistPrefs();
 }
 
@@ -344,7 +362,7 @@ canvas.addEventListener('pointerdown', (ev) => {
   }
 
   // 1. Top-right HUD control pod buttons (2-tap QUIT confirmation prevents accidental match loss)
-  if (hitTestRect(x, y, HUD_RECTS.quitBtn)) {
+  if (hitTestRect(x, y, renderer.hud.quitBtn)) {
     if (quitConfirmTimer > 0) {
       returnToTitle();
     } else {
@@ -356,12 +374,12 @@ canvas.addEventListener('pointerdown', (ev) => {
   quitConfirmTimer = 0;
   renderer.quitConfirming = false;
 
-  if (hitTestRect(x, y, HUD_RECTS.helpBtn)) {
+  if (hitTestRect(x, y, renderer.hud.helpBtn)) {
     sound.stopSlide();
     rulesOverlay.hidden = false;
     return;
   }
-  if (hitTestRect(x, y, HUD_RECTS.soundBtn)) {
+  if (hitTestRect(x, y, renderer.hud.soundBtn)) {
     toggleMute();
     return;
   }
@@ -369,7 +387,8 @@ canvas.addEventListener('pointerdown', (ev) => {
   // 2. Iceberg Bonus Mini-Game hitboxes (isolated so near-misses never misfire deck shots)
   const bonusRecipient = getIcebergBonusRecipient(match);
   if (bonusRecipient) {
-    const iceHit = handleIcebergClick(iceberg, x, y);
+    const icePt = renderer.toIcebergCoords(x, y);
+    const iceHit = handleIcebergClick(iceberg, icePt.x, icePt.y);
     if (iceHit.hit) {
       sound.playIcebergHit(iceHit.type);
       if (iceHit.points > 0) {
@@ -378,7 +397,7 @@ canvas.addEventListener('pointerdown', (ev) => {
       syncUI();
       return;
     }
-    if (isInIcebergZone(x, y)) return;
+    if (isInIcebergZone(icePt.x, icePt.y)) return;
   }
 
   // 3. Deck launch action
@@ -431,6 +450,12 @@ btnRules.addEventListener('click', () => {
   sound.stopSlide();
   rulesOverlay.hidden = false;
 });
+if (btnRulesTop) {
+  btnRulesTop.addEventListener('click', () => {
+    sound.stopSlide();
+    rulesOverlay.hidden = false;
+  });
+}
 btnCloseRules.addEventListener('click', () => {
   rulesOverlay.hidden = true;
 });
