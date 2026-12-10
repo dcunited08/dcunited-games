@@ -47,8 +47,8 @@ export const ELF_ENTRANCE_DURATION = 1.1;
 export const TURN_RESOLUTION_DURATION = 0.95;
 export const SCORING_ELF_DURATION = 1.0;
 export const SCORING_EMPTY_DURATION = 1.4;
-export const AIM_SWEEP_SPEED = 0.95;   // half-cycles per second
-export const POWER_SWEEP_SPEED = 1.25; // half-cycles per second
+export const AIM_SWEEP_SPEED = 0.78;   // half-cycles per second
+export const POWER_SWEEP_SPEED = 0.85; // half-cycles per second
 export const AI_AIM_DURATION = 0.6;
 export const AI_POWER_DURATION = 0.6;
 
@@ -138,6 +138,8 @@ export function createMatchState() {
     bannerText: '',
     statusMessage: '',
     collisions: [],
+    lastSplashEvents: [],
+    turnKnockouts: 0,
     winner: null,
   };
 }
@@ -353,6 +355,8 @@ function executeLaunch(match, aimNorm, powerNorm, events, rng = Math.random) {
   match.state = STATES.PHYSICS_SIMULATION;
   match.stateTimer = 0;
   match.aiPlan = null;
+  match.turnKnockouts = 0;
+  match.lastSplashEvents = [];
   events.push('launch');
 }
 
@@ -437,7 +441,7 @@ export function handlePrimaryAction(match, rng = Math.random) {
       match.activeGag = null;
       match.speechBubble = null;
       match.aimStep = AIM_STEPS.AIM;
-      match.aimPhase = 0;
+      match.aimPhase = 0.5;
       if (activeElf) activeElf.pose = 'launch_ready';
       events.push('grab');
     } else if (match.aimStep === AIM_STEPS.AIM) {
@@ -453,6 +457,19 @@ export function handlePrimaryAction(match, rng = Math.random) {
 
   if (match.state === STATES.TURN_RESOLUTION) {
     match.stateTimer = TURN_RESOLUTION_DURATION;
+    return events;
+  }
+
+  if (match.state === STATES.ROUND_SCORING) {
+    for (const elf of match.scoringQueue) {
+      if (!elf.scoreAwarded) {
+        const pts = getZonePoints(elf.y) * (elf.multiplier || 1);
+        match.scores[elf.ownerId] += pts;
+        elf.scoreAwarded = true;
+        events.push('score_tick');
+      }
+    }
+    finishRoundAndAdvance(match, events, rng);
     return events;
   }
 
@@ -582,8 +599,15 @@ export function tickMatch(match, dt, rng = Math.random) {
         isFart: false,
       };
     }
+    match.lastSplashEvents = [];
     for (const ev of result.events) {
       events.push(ev.type);
+      if (ev.type === 'side_fall' || ev.type === 'shark_out') {
+        match.lastSplashEvents.push({ type: ev.type, x: ev.x, y: ev.y, ownerId: ev.ownerId });
+        if (ev.ownerId !== match.activePlayer) {
+          match.turnKnockouts = (match.turnKnockouts || 0) + 1;
+        }
+      }
     }
 
     match.camY = computeCameraY(match.elves, match.activeElfId, match.camY, dt);
@@ -593,8 +617,13 @@ export function tickMatch(match, dt, rng = Math.random) {
       const pts = activeElf && activeElf.status === 'on_deck' ? getZonePoints(activeElf.y) : 0;
       if (activeElf && activeElf.status === 'on_deck') {
         const multLabel = activeElf.multiplier > 1 ? ` (${activeElf.multiplier}x!)` : '';
-        match.statusMessage =
-          pts > 0 ? `Landed in the ${pts} zone!${multLabel}` : 'Short shot — blocker on deck!';
+        if (match.turnKnockouts > 0) {
+          match.statusMessage =
+            pts > 0 ? `Knockout + ${pts} zone!${multLabel}` : 'Knockout! Opponent overboard!';
+        } else {
+          match.statusMessage =
+            pts > 0 ? `Landed in the ${pts} zone!${multLabel}` : 'Short shot — blocker on deck!';
+        }
         const reaction = pickLandingReaction(match.gagsData, pts, rng);
         match.speechBubble = {
           text: reaction.text,
@@ -604,7 +633,8 @@ export function tickMatch(match, dt, rng = Math.random) {
         };
         if (reaction.isFart) events.push('fart');
       } else {
-        match.statusMessage = 'Overboard!';
+        match.statusMessage =
+          match.turnKnockouts > 0 ? 'Double splash — both overboard!' : 'Overboard!';
       }
       match.state = STATES.TURN_RESOLUTION;
       match.stateTimer = 0;

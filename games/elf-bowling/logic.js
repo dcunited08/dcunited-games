@@ -9,8 +9,8 @@
 (function (root) {
   const FRAMES = 10;
   const ARROW_COUNT = 9;
-  const BALL_R = 0.039;
-  const PIN_R = 0.030;
+  const BALL_R = 0.041;
+  const PIN_R = 0.0315;
   const GUTTER_X = 0.11;
   const BALL_SPEED = 1.05;
   const CRITTER_Y = 0.40;
@@ -19,8 +19,8 @@
   const CRITTER_CHANCE = 0.50;
   const DODGE_CHANCE = 0.12;
   const DODGE_T = 0.45;
-  const STEPS = 60;
-  const DT = 1 / STEPS;
+  const STEPS = 72;
+  const DT = 1 / 60;
   const BEST_KEY = 'dcunited-games.elf-bowling.best';
 
   // mulberry32 over a seed stored on the object, so game state stays serialisable.
@@ -57,9 +57,17 @@
     return p <= 1 ? p : 2 - p;
   }
 
-  // Maps sweep [0, 1] across both gutters (0.04..0.96) and the icy lane.
+  // Maps sweep [0, 1] across both gutters (0.07..0.93) and the icy lane.
   function aimFromSweep(s) {
-    return 0.04 + 0.92 * Math.max(0, Math.min(1, s));
+    return 0.07 + 0.86 * Math.max(0, Math.min(1, s));
+  }
+
+  // Classifies an aim x-coordinate into gutter, outer whiff edge, or pin-hitting lane.
+  function aimZone(aim) {
+    if (aim < GUTTER_X || aim > 1 - GUTTER_X) return 'gutter';
+    const outerReach = 0.284 - (BALL_R + PIN_R);
+    if (aim < outerReach || aim > 1 - outerReach) return 'edge';
+    return 'lane';
   }
 
   function advanceCritter(critter, dt) {
@@ -78,7 +86,7 @@
     const critter = opts.critter || null;
     const dodgePinId = opts.dodgePinId || null;
     const dodgeDir = opts.dodgeDir || 1;
-    const pins = initialPins.map(p => ({ ...p, vx: 0, vy: 0, fallenAt: null, hitX: p.x, hitY: p.y }));
+    const pins = initialPins.map(p => ({ ...p, vx: 0, vy: 0, hitVx: 0, hitVy: 0, fallenAt: null, hitX: p.x, hitY: p.y }));
     const dodgedTarget = dodgePinId ? pins.find(p => p.id === dodgePinId && p.standing) : null;
     const dodgedPin = dodgedTarget ? { id: dodgedTarget.id, dir: dodgeDir, at: DODGE_T } : null;
 
@@ -93,7 +101,7 @@
 
     const path = [{ x: bx, y: by, gutter }];
     const hitDist = BALL_R + PIN_R;
-    const pinHitDist = PIN_R * 2.45;
+    const pinHitDist = PIN_R * 2.16;
 
     for (let s = 1; s <= STEPS; s++) {
       const t = s / STEPS;
@@ -104,16 +112,16 @@
         critterPath.push({ x: curCritter.x, dir: curCritter.dir });
       }
 
-      // Advance bowling ball straight down the lane (or along the gutter).
-      if (!gutter) bx += bvx * DT;
-      by += BALL_SPEED * DT;
+      // Advance bowling ball straight down the lane (or along the gutter) until the back pit.
+      if (!gutter && by < 1.02) bx += bvx * DT;
+      by = Math.min(1.02, by + BALL_SPEED * DT);
 
       // Classic 1999 critter Easter eggs:
       // - Frog/bunny hopping across lane: bonk pops them up harmlessly without hurting score.
-      // - Reindeer peeking from the side: extreme gutterball on its side pops out and bonks snow on it!
+      // - Reindeer peeking from the side: gutterball on its side pops out and bonks snow on it!
       if (curCritter && !critterHit) {
         if (curCritter.type === 'reindeer') {
-          const sameSide = curCritter.side === 'left' ? aim < 0.08 : aim > 0.92;
+          const sameSide = curCritter.side === 'left' ? aim < GUTTER_X : aim > 1 - GUTTER_X;
           if (gutter && sameSide && by >= CRITTER_Y) {
             critterHit = true;
             critterHitAt = t;
@@ -127,7 +135,7 @@
       path.push({ x: bx, y: by, gutter });
 
       // Ball-to-pin collisions (skip dodged pin — it cheekily hops out of the way!).
-      if (!gutter) {
+      if (!gutter && by < 1.02) {
         for (const p of pins) {
           if (!p.standing || (dodgedPin && p.id === dodgedPin.id)) continue;
           const dx = p.x - bx, dy = p.y - by;
@@ -139,9 +147,12 @@
             p.hitY = p.y;
             const nx = dist > 1e-6 ? dx / dist : 0;
             const ny = dist > 1e-6 ? dy / dist : 1;
-            p.vx = nx * 1.15 + bvx * 0.45;
-            p.vy = Math.max(0.45, ny * 1.05 + 0.35);
-            bvx -= nx * 0.09;
+            const squareness = 0.15 + 0.85 * Math.max(0, ny);
+            p.vx = (nx * 1.50 + bvx * 0.45) * squareness;
+            p.vy = Math.max(0.18, (ny * 1.05 + 0.32) * squareness);
+            p.hitVx = p.vx;
+            p.hitVy = p.vy;
+            bvx -= nx * 0.11 * squareness;
           }
         }
       }
@@ -151,13 +162,13 @@
         if (p.standing || p.fallenAt === null) continue;
         p.x += p.vx * DT;
         p.y += p.vy * DT;
-        p.vx *= 0.93;
-        p.vy *= 0.93;
+        p.vx *= 0.955;
+        p.vy *= 0.955;
       }
       for (const a of pins) {
         if (a.standing || a.fallenAt === null) continue;
         const speed = Math.hypot(a.vx, a.vy);
-        if (speed < 0.18) continue;
+        if (speed < 0.24) continue;
         for (const b of pins) {
           if (!b.standing || (dodgedPin && b.id === dodgedPin.id)) continue;
           const dx = b.x - a.x, dy = b.y - a.y;
@@ -169,8 +180,10 @@
             b.hitY = b.y;
             const nx = dist > 1e-6 ? dx / dist : 0;
             const ny = dist > 1e-6 ? dy / dist : 1;
-            b.vx = nx * speed * 0.85 + a.vx * 0.25;
-            b.vy = Math.max(0.25, ny * speed * 0.85 + a.vy * 0.25);
+            b.vx = nx * speed * 0.80 + a.vx * 0.24;
+            b.vy = Math.max(0.18, ny * speed * 0.80 + a.vy * 0.24);
+            b.hitVx = b.vx;
+            b.hitVy = b.vy;
             a.vx *= 0.55;
             a.vy *= 0.55;
           }
@@ -180,7 +193,7 @@
 
     const knocked = pins.filter(p => p.fallenAt !== null);
     const fallen = knocked.map(p => p.id);
-    const impacts = knocked.map(p => ({ id: p.id, t: p.fallenAt, x: p.hitX, y: p.hitY, vx: p.vx, vy: p.vy }));
+    const impacts = knocked.map(p => ({ id: p.id, t: p.fallenAt, x: p.hitX, y: p.hitY, vx: p.hitVx, vy: p.hitVy }));
     return { fallen, impacts, path, gutter, critterHit, critterHitAt, critterPath, dodgedPin };
   }
 
@@ -307,11 +320,12 @@
     const prevRollInFrame = game.rollInFrame;
     const critter = opts.critter !== undefined ? opts.critter : game.critter;
 
-    // Rare cheeky 1999 sidestep gag: headpin hops aside on a center shot in frames 3+.
+    // Rare cheeky 1999 sidestep gag: headpin hops aside on dead-center nose shots in frames 3+,
+    // never stealing an earned pocket strike.
     const dodgeRoll = nextRandom(game);
     const dodgeSide = nextRandom(game);
     const headpinStanding = game.pins[0] && game.pins[0].standing;
-    const organicDodge = prevFrame >= 3 && prevRollInFrame === 1 && headpinStanding && Math.abs(aim - 0.5) < 0.07 && dodgeRoll < DODGE_CHANCE;
+    const organicDodge = prevFrame >= 3 && prevRollInFrame === 1 && headpinStanding && Math.abs(aim - 0.5) < 0.025 && dodgeRoll < DODGE_CHANCE;
     const doDodge = opts.dodge !== undefined ? (opts.dodge && headpinStanding) : organicDodge;
 
     const sim = simulateRoll(game.pins, aim, {
@@ -336,6 +350,7 @@
         : game.rolls[f10Start] + game.rolls[f10Start + 1] === 10))
     )));
     const isSpare = !isStrike && standingAfter === 0 && pinsDown > 0;
+    const freshRack = prevRollInFrame === 1 || (prevFrame === FRAMES && prevRollInFrame === 2 && game.rolls[f10Start] === 10);
     let event = 'hit';
     if (isStrike) {
       game.strikeStreak++;
@@ -346,7 +361,7 @@
       else if (sim.gutter) event = 'gutter';
       else if (pinsDown === 0) event = 'miss';
       else if (isSpare) event = 'spare';
-      else if (prevRollInFrame === 1 && isSplit(game.pins)) event = 'split';
+      else if (freshRack && isSplit(game.pins)) event = 'split';
     }
 
     // Advance frame state and reset rack when needed.
@@ -414,7 +429,7 @@
   const api = {
     FRAMES, ARROW_COUNT, BALL_R, PIN_R, GUTTER_X, BALL_SPEED,
     CRITTER_Y, CRITTER_R, CRITTER_SPEED, DODGE_T, STEPS, BEST_KEY,
-    nextRandom, layoutPins, sweep, aimFromSweep, advanceCritter,
+    nextRandom, layoutPins, sweep, aimFromSweep, aimZone, advanceCritter,
     simulateRoll, isSplit, scoreFrames, planCritter, createGame, roll,
     parseBest, updateBest,
   };

@@ -43,10 +43,15 @@ test('sweep produces a triangle wave in [0, 1]', () => {
   assert.equal(L.sweep(-500, 1000), 0.5);
 });
 
-test('aimFromSweep maps sweep [0,1] across gutters and the lane', () => {
+test('aimFromSweep maps sweep [0,1] across gutters and the lane, and aimZone classifies zones', () => {
   assert.ok(L.aimFromSweep(0) < L.GUTTER_X);
   assert.equal(L.aimFromSweep(0.5), 0.5);
   assert.ok(L.aimFromSweep(1) > 1 - L.GUTTER_X);
+  assert.equal(L.aimZone(0.08), 'gutter');
+  assert.equal(L.aimZone(0.92), 'gutter');
+  assert.equal(L.aimZone(0.16), 'edge');
+  assert.equal(L.aimZone(0.84), 'edge');
+  assert.equal(L.aimZone(0.50), 'lane');
 });
 
 test('createGame starts at frame 1, roll 1 with 10 standing pins and no critter', () => {
@@ -128,11 +133,60 @@ test('simulateRoll: extreme gutterball on the reindeer side bonks the reindeer E
   const safeCenter = L.simulateRoll(L.layoutPins(), 0.5, { critter: rightDeer });
   assert.equal(safeCenter.critterHit, false);
 
-  // Left-side reindeer bonked by extreme left gutterball.
+  // Left-side reindeer bonked by any left gutterball (not just extreme edge).
   const leftDeer = { type: 'reindeer', side: 'left', x: 0.06, dir: 1 };
   const bonkLeft = L.simulateRoll(L.layoutPins(), 0.04, { critter: leftDeer });
   assert.equal(bonkLeft.gutter, true);
   assert.equal(bonkLeft.critterHit, true);
+
+  const bonkLeftInnerGutter = L.simulateRoll(L.layoutPins(), 0.10, { critter: leftDeer });
+  assert.equal(bonkLeftInnerGutter.gutter, true);
+  assert.equal(bonkLeftInnerGutter.critterHit, true);
+
+  const bonkRightInnerGutter = L.simulateRoll(L.layoutPins(), 0.90, { critter: rightDeer });
+  assert.equal(bonkRightInnerGutter.gutter, true);
+  assert.equal(bonkRightInnerGutter.critterHit, true);
+});
+
+test('simulateRoll: impacts record initial collision velocity, not post-decay end velocity', () => {
+  const strike = L.simulateRoll(L.layoutPins(), 0.46, {});
+  const headpin = strike.impacts.find(im => im.id === 1);
+  assert.ok(headpin, 'headpin should be in impacts');
+  assert.ok(Math.hypot(headpin.vx, headpin.vy) >= 0.5,
+    `headpin impact speed should reflect collision impulse, got ${Math.hypot(headpin.vx, headpin.vy)}`);
+});
+
+test('simulateRoll: dead-center nose hit leaves a genuine split and pockets strike smoothly', () => {
+  const nose = L.simulateRoll(L.layoutPins(), 0.50, {});
+  const after = L.layoutPins().map(p => ({ ...p, standing: !nose.fallen.includes(p.id) }));
+  assert.equal(L.isSplit(after), true, `dead-center hit should leave a real split, left [${after.filter(p => p.standing).map(p => p.id)}]`);
+
+  for (const a of [0.445, 0.455, 0.465, 0.475, 0.525, 0.535, 0.545, 0.555]) {
+    const res = L.simulateRoll(L.layoutPins(), a, {});
+    assert.equal(res.fallen.length, 10, `pocket aim ${a} should strike, got ${res.fallen.length}`);
+  }
+});
+
+test('roll: organic headpin dodge never steals earned pocket strikes', () => {
+  for (let s = 1; s < 200; s++) {
+    const gLeft = L.createGame(s);
+    gLeft.frame = 5;
+    const rLeft = L.roll(gLeft, 0.46, { critter: null });
+    assert.equal(rLeft.dodgedPin, null, `seed ${s} stole left pocket strike`);
+
+    const gRight = L.createGame(s);
+    gRight.frame = 5;
+    const rRight = L.roll(gRight, 0.54, { critter: null });
+    assert.equal(rRight.dodgedPin, null, `seed ${s} stole right pocket strike`);
+  }
+});
+
+test('roll: 10th-frame roll 2 on a fresh rack detects splits', () => {
+  const g = L.createGame(11);
+  for (let i = 0; i < 18; i++) L.roll(g, 0.05, { critter: null, dodge: false });
+  L.roll(g, 0.46, { critter: null, dodge: false }); // 10th frame strike -> fresh rack
+  const r2 = L.roll(g, 0.50, { critter: null, dodge: false });
+  assert.equal(r2.event, 'split');
 });
 
 test('simulateRoll: cheeky pin sidestep dodges the ball cleanly', () => {

@@ -3,21 +3,32 @@
 
 export const BEST_SCORE_KEY = 'dcunited-games.elf-bowling-2.best';
 export const RECORD_KEY = 'dcunited-games.elf-bowling-2.record';
+export const PREFS_KEY = 'dcunited-games.elf-bowling-2.prefs';
 
-export function loadStats(storage = globalThis.localStorage) {
+function resolveStorage(storage) {
+  if (storage !== undefined) return storage;
+  try {
+    return globalThis.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+export function loadStats(storage) {
+  const store = resolveStorage(storage);
   let bestScore = 0;
   let wins = 0;
   let losses = 0;
 
   try {
-    const rawBest = Number(storage?.getItem(BEST_SCORE_KEY));
+    const rawBest = Number(store?.getItem(BEST_SCORE_KEY));
     if (Number.isFinite(rawBest) && rawBest > 0) bestScore = Math.floor(rawBest);
   } catch {
     // ignore unavailable storage
   }
 
   try {
-    const rawRec = storage?.getItem(RECORD_KEY);
+    const rawRec = store?.getItem(RECORD_KEY);
     if (rawRec) {
       const parsed = JSON.parse(rawRec);
       if (Number.isFinite(parsed?.wins) && parsed.wins > 0) wins = Math.floor(parsed.wins);
@@ -30,11 +41,9 @@ export function loadStats(storage = globalThis.localStorage) {
   return { bestScore, wins, losses };
 }
 
-export function recordMatchResult(
-  { mode, santaScore = 0, winner },
-  storage = globalThis.localStorage
-) {
-  const current = loadStats(storage);
+export function recordMatchResult({ mode, santaScore = 0, winner }, storage) {
+  const store = resolveStorage(storage);
+  const current = loadStats(store);
   if (mode !== '1p') {
     return { ...current, isNewBest: false };
   }
@@ -48,11 +57,41 @@ export function recordMatchResult(
   };
 
   try {
-    storage?.setItem(BEST_SCORE_KEY, String(next.bestScore));
-    storage?.setItem(RECORD_KEY, JSON.stringify({ wins: next.wins, losses: next.losses }));
+    store?.setItem(BEST_SCORE_KEY, String(next.bestScore));
+    store?.setItem(RECORD_KEY, JSON.stringify({ wins: next.wins, losses: next.losses }));
   } catch {
     return { ...current, isNewBest: false };
   }
 
   return { ...next, isNewBest };
+}
+
+export function loadPrefs(storage) {
+  const store = resolveStorage(storage);
+  const defaults = { muted: false, classicChaos: false, hideHelp: false };
+  try {
+    const raw = store?.getItem(PREFS_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw);
+    return {
+      muted: Boolean(parsed?.muted),
+      classicChaos: Boolean(parsed?.classicChaos),
+      hideHelp: Boolean(parsed?.hideHelp),
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+export function savePrefs(prefs, storage) {
+  const store = resolveStorage(storage);
+  try {
+    store?.setItem(PREFS_KEY, JSON.stringify({
+      muted: Boolean(prefs?.muted),
+      classicChaos: Boolean(prefs?.classicChaos),
+      hideHelp: Boolean(prefs?.hideHelp),
+    }));
+  } catch {
+    // ignore unavailable storage
+  }
 }

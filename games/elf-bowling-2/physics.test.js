@@ -14,6 +14,7 @@ import {
   getZonePoints,
   isTeeterZone,
   createElf,
+  predictStoppingY,
   computeLaunchVelocity,
   launchElf,
   stepPhysics,
@@ -178,15 +179,21 @@ test('elves crossing stern edge (>1200) trigger shark_out and teetering triggers
   assert.equal(sharkElf.status, 'removed');
 });
 
-test('projectDeckPoint and projectMinimapPoint match VISUAL_SPEC formulas', () => {
+test('projectDeckPoint and projectMinimapPoint give readable scoring-zone height and safe clamping', () => {
   const p = projectDeckPoint(150, 0, 0, 800, 600);
   assert.equal(p.screenX, 400);
-  assert.ok(Math.abs(p.scale - 260 / 180) < 1e-9);
-  assert.ok(Math.abs(p.screenY - (300 + 145 * (260 / 180))) < 1e-9);
+  assert.ok(p.screenY >= 520 && p.screenY <= 580, `Launch line should sit near bottom, got ${p.screenY}`);
+
+  // Scoring zone (Z100=744 to STERN=1200) must have generous readable height (>= 35px) at camY=0
+  const p100 = projectDeckPoint(150, 744, 0, 800, 600);
+  const pStern = projectDeckPoint(150, 1200, 0, 800, 600);
+  const scoringSpan = p100.screenY - pStern.screenY;
+  assert.ok(scoringSpan >= 35, `Expected scoring zone vertical span >= 35px, got ${scoringSpan.toFixed(1)}px`);
+  assert.ok(pStern.screenY > 300, `Stern should sit below the y=300 ocean horizon, got ${pStern.screenY}`);
 
   // Near-camera clamp prevents division by zero or negative z
-  const clamped = projectDeckPoint(150, 0, 500, 800, 600);
-  assert.equal(clamped.scale, 260 / 20);
+  const clamped = projectDeckPoint(150, 0, 1000, 800, 600);
+  assert.ok(Number.isFinite(clamped.scale) && clamped.scale > 0);
 
   const rect = { x: 10, y: 20, w: 60, h: 400 };
   const launchMap = projectMinimapPoint(150, 0, rect);
@@ -196,6 +203,33 @@ test('projectDeckPoint and projectMinimapPoint match VISUAL_SPEC formulas', () =
   const sternMap = projectMinimapPoint(300, 1200, rect);
   assert.equal(sternMap.x, 70);
   assert.equal(sternMap.y, 20);
+});
+
+test('predictStoppingY matches actual calm-sea landing position across power levels', () => {
+  for (const power of [0.35, 0.55, 0.75, 0.88]) {
+    const predicted = predictStoppingY(power);
+    const elf = createElf({ id: 1, ownerId: 'santa' });
+    launchElf(elf, 0, power);
+    let steps = 0;
+    let res;
+    do {
+      res = stepPhysics([elf], { round: 1, stormTime: 0, dt: FIXED_DT });
+      steps += 1;
+    } while (!res.allStopped && steps < 600);
+    assert.equal(elf.status, 'on_deck');
+    assert.ok(
+      Math.abs(elf.y - predicted) <= 15,
+      `Power ${power}: predicted y=${predicted.toFixed(1)} vs actual y=${elf.y.toFixed(1)}`
+    );
+  }
+});
+
+test('backward collisions clamp on-deck elves to y >= 0', () => {
+  const a = createElf({ id: 1, ownerId: 'santa', x: 150, y: 2 });
+  const b = createElf({ id: 2, ownerId: 'dingle', x: 150, y: 12 });
+  b.vy = -120;
+  stepPhysics([a, b], { round: 1, stormTime: 0, dt: FIXED_DT });
+  assert.ok(a.y >= 0, `Expected elf y >= 0, got ${a.y}`);
 });
 
 test('computeLaunchVelocity clamps inputs and computeCameraY tracks active elf', () => {

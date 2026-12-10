@@ -3,8 +3,11 @@ import assert from 'node:assert/strict';
 import {
   BEST_SCORE_KEY,
   RECORD_KEY,
+  PREFS_KEY,
   loadStats,
   recordMatchResult,
+  loadPrefs,
+  savePrefs,
 } from './storage.js';
 
 function makeMemoryStorage() {
@@ -64,4 +67,18 @@ test('recordMatchResult persists 1-Player Santa best score and W/L record, exclu
 
   // Reloading returns persisted stats
   assert.deepEqual(loadStats(mem), { bestScore: 1250, wins: 1, losses: 1 });
+});
+
+test('loadPrefs and savePrefs persist settings safely even when localStorage throws', () => {
+  const mem = makeMemoryStorage();
+  assert.deepEqual(loadPrefs(mem), { muted: false, classicChaos: false, hideHelp: false });
+  savePrefs({ muted: true, classicChaos: true, hideHelp: true }, mem);
+  assert.deepEqual(loadPrefs(mem), { muted: true, classicChaos: true, hideHelp: true });
+
+  const broken = {
+    getItem() { throw new Error('blocked'); },
+    setItem() { throw new Error('blocked'); },
+  };
+  assert.deepEqual(loadPrefs(broken), { muted: false, classicChaos: false, hideHelp: false });
+  assert.doesNotThrow(() => savePrefs({ muted: true }, broken));
 });

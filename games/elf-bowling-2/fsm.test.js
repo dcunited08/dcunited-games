@@ -439,5 +439,33 @@ test('Phase 3 pre-launch idle gags stay skippable on click/Space and never deadl
   assert.equal(m.aimStep, AIM_STEPS.GRAB);
 });
 
+test('GRAB starts aim smoothly centered, ROUND_SCORING is skippable, and knockouts record splash coordinates', () => {
+  const noEventRng = () => 0.9;
+  const m = createMatchState();
+  startMatch(m, '2p', 'dingle', noEventRng);
+  handlePrimaryAction(m, noEventRng); // -> ELF_ENTRANCE
+  handlePrimaryAction(m, noEventRng); // -> GRAB
+  handlePrimaryAction(m, noEventRng); // -> AIM
+  assert.equal(m.aimStep, AIM_STEPS.AIM);
+  assert.equal(m.aimPhase, 0.5, 'GRAB should start aim smoothly at center (0.5), not far-left (0)');
+
+  // ROUND_SCORING can be skipped cleanly with primary action, still awarding all queued elves
+  m.round = 1;
+  m.scores = { santa: 0, dingle: 0 };
+  m.throwsLeft = { santa: 0, dingle: 0 };
+  m.elves = [
+    { id: 1, ownerId: 'santa', x: 120, y: 800, vx: 0, vy: 0, status: 'on_deck', teetering: false, multiplier: 1, variant: 'standard', animTimer: 0, fallSide: 0, fallVx: 0, fallVy: 0, scoreAwarded: false, pose: 'standing' },
+    { id: 2, ownerId: 'dingle', x: 180, y: 1100, vx: 0, vy: 0, status: 'on_deck', teetering: false, multiplier: 2, variant: 'standard', animTimer: 0, fallSide: 0, fallVx: 0, fallVy: 0, scoreAwarded: false, pose: 'standing' },
+  ];
+  m.state = STATES.TURN_RESOLUTION;
+  m.stateTimer = 0.95;
+  tickMatch(m, 0.1, noEventRng); // enters ROUND_SCORING
+  assert.equal(m.state, STATES.ROUND_SCORING);
+  handlePrimaryAction(m, noEventRng); // skip scoring
+  assert.equal(m.scores.santa, 100);
+  assert.equal(m.scores.dingle, 600);
+  assert.equal(m.round, 2);
+});
+
 
 

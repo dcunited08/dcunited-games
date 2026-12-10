@@ -6,12 +6,15 @@
 import {
   DECK_WIDTH,
   DECK_LENGTH,
+  LAUNCH_X,
+  LAUNCH_Y,
   ZONE_BOUNDS,
   SIDE_FALL_DURATION,
   SHARK_OUT_DURATION,
   getStormTier,
   computeStormAngle,
   getZonePoints,
+  predictStoppingY,
   projectDeckPoint,
   projectMinimapPoint,
   clamp,
@@ -104,6 +107,7 @@ export class Renderer {
     this.particles = [];
     this.stormMeterDrop = 0; // 0 = tucked behind scoreboard, 1 = fully visible
     this.soundMuted = false;
+    this.quitConfirming = false;
   }
 
   spawnCollisionStars(x, y, camY) {
@@ -498,9 +502,12 @@ export class Renderer {
       this.drawCartoonElfSprite(ctx, 0, 20, 0.9, dummyDingle, timeSec, 'sliding', 0, false);
       ctx.restore();
     } else {
-      // Landed in yellow sand pile! Head-first = HEADS!, Butt-first = TAILS!
+      // Landed in yellow sand pile! Clip at sand rim so head (Heads) or butt (Tails) sticks INTO the sand.
       const isHeads = ct.result === 'heads';
       ctx.save();
+      ctx.beginPath();
+      ctx.rect(520, 320, 150, 122);
+      ctx.clip();
       ctx.translate(592, 434);
       if (isHeads) {
         // Head stuck in sand, legs & briefs kicking in the air!
@@ -528,11 +535,11 @@ export class Renderer {
     ctx.fillStyle = '#FFFDF5';
     ctx.strokeStyle = PALETTE.outline;
     ctx.lineWidth = 3;
-    roundRectPath(ctx, 200, 26, 400, 58, 12);
+    roundRectPath(ctx, 180, 26, 440, 58, 12);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = '#CC1E1E';
-    ctx.font = '900 22px system-ui, sans-serif';
+    ctx.font = '900 21px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const title =
@@ -542,11 +549,12 @@ export class Renderer {
     ctx.fillText(title, 400, 48);
     ctx.fillStyle = '#1E2B3A';
     ctx.font = '700 12px system-ui, sans-serif';
+    const callerLabel = match.mode === '2p' ? 'Player 1 (Santa)' : 'Santa';
     const sub =
       ct.phase === 'choose'
-        ? 'Winner throws SECOND (last-throw hammer) in Round 1'
+        ? `${callerLabel}: Press H (Heads) or T (Tails) for last-throw hammer`
         : ct.phase === 'animating'
-          ? `Santa called ${ct.call.toUpperCase()}…`
+          ? `${callerLabel} called ${ct.call.toUpperCase()}…`
           : `${ct.winner === 'santa' ? 'Dingle' : 'Santa'} throws first • ${ct.winner === 'santa' ? 'Santa' : 'Dingle'} throws last!`;
     ctx.fillText(sub, 400, 70);
     ctx.restore();
@@ -633,13 +641,13 @@ export class Renderer {
       ctx.save();
       ctx.translate(0, bob + sinkOffset);
 
-      // Main sunlit left facet
+      // Main sunlit left facet (shifted slightly left so iceberg clears Control Pod at x >= 672)
       ctx.beginPath();
-      ctx.moveTo(564, 316);
-      ctx.lineTo(616, 204);
-      ctx.lineTo(638, 190);
-      ctx.lineTo(652, 232);
-      ctx.lineTo(634, 326);
+      ctx.moveTo(552, 316);
+      ctx.lineTo(602, 204);
+      ctx.lineTo(622, 190);
+      ctx.lineTo(634, 232);
+      ctx.lineTo(618, 326);
       ctx.closePath();
       ctx.fillStyle = PALETTE.iceLight;
       ctx.fill();
@@ -649,11 +657,11 @@ export class Renderer {
 
       // Shaded right facet
       ctx.beginPath();
-      ctx.moveTo(638, 190);
-      ctx.lineTo(676, 224);
-      ctx.lineTo(702, 314);
-      ctx.lineTo(634, 326);
-      ctx.lineTo(652, 232);
+      ctx.moveTo(622, 190);
+      ctx.lineTo(652, 224);
+      ctx.lineTo(668, 314);
+      ctx.lineTo(618, 326);
+      ctx.lineTo(634, 232);
       ctx.closePath();
       ctx.fillStyle = PALETTE.iceShade;
       ctx.fill();
@@ -661,10 +669,10 @@ export class Renderer {
 
       // Subtle hidden weak-spot seam (grows jagged cracks as clicked 1/3 -> 2/3)
       const hits = iceberg ? iceberg.weakSpotHits : 0;
-      const wx = iceberg ? iceberg.weakSpot.x : 632;
+      const wx = iceberg ? iceberg.weakSpot.x : 618;
       const wy = iceberg ? iceberg.weakSpot.y : 266;
-      ctx.strokeStyle = hits > 0 ? '#1E3A5F' : 'rgba(92, 136, 168, 0.35)';
-      ctx.lineWidth = hits > 0 ? 2.5 : 1.2;
+      ctx.strokeStyle = hits > 0 ? '#1E3A5F' : 'rgba(30, 58, 95, 0.55)';
+      ctx.lineWidth = hits > 0 ? 2.5 : 1.5;
       ctx.beginPath();
       ctx.moveTo(wx - 7, wy - 4);
       ctx.lineTo(wx, wy + 2);
@@ -690,8 +698,8 @@ export class Renderer {
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(558, 318);
-    ctx.quadraticCurveTo(632, 334, 706, 316);
+    ctx.moveTo(548, 318);
+    ctx.quadraticCurveTo(614, 334, 670, 316);
     ctx.stroke();
     ctx.restore();
 
@@ -901,14 +909,17 @@ export class Renderer {
       ctx.lineTo(br0.screenX, br0.screenY);
       ctx.stroke();
 
-      // Painted zone score number centered in zone
-      const mid = projectDeckPoint(DECK_WIDTH * 0.5, (band.y0 + band.y1) * 0.5, camY, CANVAS_W, CANVAS_H);
-      const fontSize = clamp(Math.round(42 * mid.scale), 10, 36);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-      ctx.font = `900 ${fontSize}px system-ui, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(band.label, mid.screenX, mid.screenY);
+      // Painted zone score number centered in zone, sized to band height so labels never overlap
+      const bandHeight = Math.abs(bl0.screenY - bl1.screenY);
+      if (bandHeight >= 7) {
+        const mid = projectDeckPoint(DECK_WIDTH * 0.5, (band.y0 + band.y1) * 0.5, camY, CANVAS_W, CANVAS_H);
+        const fontSize = clamp(Math.floor(bandHeight * 0.78), 8, 34);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.90)';
+        ctx.font = `900 ${fontSize}px system-ui, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(band.label, mid.screenX, mid.screenY);
+      }
     }
 
     // Launch circle & floor hatch at y = LAUNCH_Y (30)
@@ -924,17 +935,27 @@ export class Renderer {
       ctx.ellipse(lc.screenX, lc.screenY, rx, ry, 0, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Open shaft during ELF_ENTRANCE
+      // Open shaft during active elevator lift (closed once Moai lands or idle gag takes over)
       if (match.state === STATES.ELF_ENTRANCE) {
-        const progress = clamp(match.stateTimer / ELF_ENTRANCE_DURATION, 0, 1);
-        const openAmt = progress < 0.85 ? 1 : (1 - progress) / 0.15;
-        ctx.fillStyle = '#1E1A17';
-        ctx.beginPath();
-        ctx.ellipse(lc.screenX, lc.screenY, rx * 0.65 * openAmt, ry * 0.65 * openAmt, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = PALETTE.railLight;
-        ctx.lineWidth = 2;
-        ctx.stroke();
+        const intr = match.activeInterruption;
+        let openAmt = 0;
+        if (intr && intr.id === 'elevator_snag') {
+          openAmt = 1;
+        } else if (intr && intr.id === 'falling_moai') {
+          openAmt = intr.timer < 0.35 ? 1 - intr.timer / 0.35 : 0;
+        } else if (match.stateTimer < ELF_ENTRANCE_DURATION) {
+          const progress = clamp(match.stateTimer / ELF_ENTRANCE_DURATION, 0, 1);
+          openAmt = progress < 0.85 ? 1 : (1 - progress) / 0.15;
+        }
+        if (openAmt > 0.02) {
+          ctx.fillStyle = '#1E1A17';
+          ctx.beginPath();
+          ctx.ellipse(lc.screenX, lc.screenY, rx * 0.65 * openAmt, ry * 0.65 * openAmt, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = PALETTE.railLight;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
       }
     }
     ctx.restore();
@@ -955,13 +976,17 @@ export class Renderer {
   }
 
   drawSideRailings(ctx, camY, nearY, farY) {
+    // Draw waist-high rails along the launch half (0..660), leaving the scoring deck
+    // open along the sea drop-off so side-falling elves drop naturally into the ocean.
+    const railEnd = Math.min(farY, 660);
+    if (railEnd <= nearY) return;
     for (const sideX of [0, DECK_WIDTH]) {
       const sign = sideX === 0 ? -1 : 1;
-      const posts = [0, 200, 400, 600, 800, 1000, 1200];
+      const posts = [0, 220, 440, 660];
 
       // Rail posts
       for (const py of posts) {
-        if (py < nearY - 20) continue;
+        if (py < nearY - 20 || py > railEnd) continue;
         const base = projectDeckPoint(sideX + sign * 4, py, camY, CANVAS_W, CANVAS_H);
         const postH = 26 * base.scale;
         ctx.strokeStyle = PALETTE.outline;
@@ -981,7 +1006,7 @@ export class Renderer {
 
       // Top & mid rail bars
       const pN = projectDeckPoint(sideX + sign * 4, nearY, camY, CANVAS_W, CANVAS_H);
-      const pF = projectDeckPoint(sideX + sign * 4, farY, camY, CANVAS_W, CANVAS_H);
+      const pF = projectDeckPoint(sideX + sign * 4, railEnd, camY, CANVAS_W, CANVAS_H);
       for (const hMult of [26, 14]) {
         ctx.strokeStyle = PALETTE.outline;
         ctx.lineWidth = 4;
@@ -1007,10 +1032,10 @@ export class Renderer {
     const yStart = 60;
     const yEnd = DECK_LENGTH;
 
-    // Perspective black grid overlay
+    // Perspective grid overlay
     ctx.save();
-    ctx.strokeStyle = 'rgba(20, 20, 20, 0.35)';
-    ctx.lineWidth = 1.25;
+    ctx.strokeStyle = 'rgba(20, 20, 20, 0.28)';
+    ctx.lineWidth = 1.1;
 
     for (let c = 0; c <= cols; c++) {
       const gx = (c / cols) * DECK_WIDTH;
@@ -1032,23 +1057,23 @@ export class Renderer {
       ctx.stroke();
     }
 
-    // Active aim lane index / center
+    // True diagonal launch ray from (LAUNCH_X, LAUNCH_Y) through (150 + aimVal * 135, 1000)
     const aimVal =
       match.aimStep === AIM_STEPS.AIM
         ? computeOscillation(match.aimPhase) * 2 - 1
         : match.lockedAim;
-    const laneCenterX = 150 + aimVal * 135;
-    const halfLane = DECK_WIDTH / (cols * 2);
-    const lx0 = clamp(laneCenterX - halfLane, 0, DECK_WIDTH - halfLane * 2);
-    const lx1 = lx0 + halfLane * 2;
+    const slope = (aimVal * 135) / 970;
+    const rayXAt = (y) => clamp(LAUNCH_X + slope * (y - LAUNCH_Y), 0, DECK_WIDTH);
+    const halfCorridor = 16; // matches ELF_RADIUS so blockers in corridor read honestly
 
-    // Yellow aiming lane highlight (full lane in AIM, faded backing in POWER)
-    const pBL = projectDeckPoint(lx0, yStart, camY, CANVAS_W, CANVAS_H);
-    const pBR = projectDeckPoint(lx1, yStart, camY, CANVAS_W, CANVAS_H);
-    const pTL = projectDeckPoint(lx0, yEnd, camY, CANVAS_W, CANVAS_H);
-    const pTR = projectDeckPoint(lx1, yEnd, camY, CANVAS_W, CANVAS_H);
+    const xStart = rayXAt(yStart);
+    const xEnd = rayXAt(yEnd);
+    const pBL = projectDeckPoint(clamp(xStart - halfCorridor, 0, DECK_WIDTH), yStart, camY, CANVAS_W, CANVAS_H);
+    const pBR = projectDeckPoint(clamp(xStart + halfCorridor, 0, DECK_WIDTH), yStart, camY, CANVAS_W, CANVAS_H);
+    const pTL = projectDeckPoint(clamp(xEnd - halfCorridor, 0, DECK_WIDTH), yEnd, camY, CANVAS_W, CANVAS_H);
+    const pTR = projectDeckPoint(clamp(xEnd + halfCorridor, 0, DECK_WIDTH), yEnd, camY, CANVAS_W, CANVAS_H);
 
-    ctx.fillStyle = match.aimStep === AIM_STEPS.AIM ? PALETTE.aimHighlight : 'rgba(255, 230, 0, 0.20)';
+    ctx.fillStyle = match.aimStep === AIM_STEPS.AIM ? PALETTE.aimHighlight : 'rgba(255, 230, 0, 0.22)';
     ctx.beginPath();
     ctx.moveTo(pBL.screenX, pBL.screenY);
     ctx.lineTo(pBR.screenX, pBR.screenY);
@@ -1057,17 +1082,32 @@ export class Renderer {
     ctx.closePath();
     ctx.fill();
 
-    // Power fill surging up the locked lane
+    // Crisp center launch vector line
+    const pOrigin = projectDeckPoint(xStart, yStart, camY, CANVAS_W, CANVAS_H);
+    const pTip = projectDeckPoint(xEnd, yEnd, camY, CANVAS_W, CANVAS_H);
+    ctx.strokeStyle = match.aimStep === AIM_STEPS.AIM ? 'rgba(26, 26, 26, 0.72)' : 'rgba(26, 26, 26, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    ctx.moveTo(pOrigin.screenX, pOrigin.screenY);
+    ctx.lineTo(pTip.screenX, pTip.screenY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Honest power fill mapped directly to predicted calm-sea stopping position
     if (match.aimStep === AIM_STEPS.POWER) {
       const powerVal = computeOscillation(match.powerPhase);
-      const fillY = yStart + powerVal * (yEnd - yStart);
-      const pPL = projectDeckPoint(lx0, fillY, camY, CANVAS_W, CANVAS_H);
-      const pPR = projectDeckPoint(lx1, fillY, camY, CANVAS_W, CANVAS_H);
+      const predictedY = predictStoppingY(powerVal);
+      const fillY = Math.min(yEnd, predictedY);
+      const overStern = predictedY > yEnd;
+      const fillX = rayXAt(fillY);
+      const pPL = projectDeckPoint(clamp(fillX - halfCorridor, 0, DECK_WIDTH), fillY, camY, CANVAS_W, CANVAS_H);
+      const pPR = projectDeckPoint(clamp(fillX + halfCorridor, 0, DECK_WIDTH), fillY, camY, CANVAS_W, CANVAS_H);
 
       const pwrGrad = ctx.createLinearGradient(0, pBL.screenY, 0, pTL.screenY);
       pwrGrad.addColorStop(0, 'rgba(56, 224, 92, 0.78)');
-      pwrGrad.addColorStop(0.65, 'rgba(255, 230, 0, 0.85)');
-      pwrGrad.addColorStop(1, 'rgba(232, 45, 24, 0.88)');
+      pwrGrad.addColorStop(0.65, 'rgba(255, 230, 0, 0.86)');
+      pwrGrad.addColorStop(1, 'rgba(232, 45, 24, 0.90)');
 
       ctx.fillStyle = pwrGrad;
       ctx.beginPath();
@@ -1077,8 +1117,18 @@ export class Renderer {
       ctx.lineTo(pPL.screenX, pPL.screenY);
       ctx.closePath();
       ctx.fill();
+      ctx.strokeStyle = overStern ? '#FF2A2A' : '#1A1A1A';
+      ctx.lineWidth = overStern ? 2.5 : 2;
+      ctx.stroke();
+
+      // Target landing ring along the ray (turns bright red if shot would fly off the stern)
+      const pLand = projectDeckPoint(fillX, fillY, camY, CANVAS_W, CANVAS_H);
+      ctx.fillStyle = overStern ? 'rgba(255, 42, 42, 0.85)' : 'rgba(255, 255, 255, 0.92)';
       ctx.strokeStyle = '#1A1A1A';
       ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(pLand.screenX, pLand.screenY, Math.max(8, 18 * pLand.scale), Math.max(3.5, 7 * pLand.scale), 0, 0, Math.PI * 2);
+      ctx.fill();
       ctx.stroke();
     }
 
@@ -1086,9 +1136,9 @@ export class Renderer {
   }
 
   drawElves(ctx, match, timeSec) {
-    // Draw furthest elves first (painter's algorithm by logical y descending)
+    // Draw furthest elves first, culling elves that have passed behind the moving camera
     const visible = match.elves
-      .filter((e) => e.status !== 'removed')
+      .filter((e) => e.status !== 'removed' && e.y >= match.camY - 120)
       .slice()
       .sort((a, b) => b.y - a.y);
 
@@ -1096,7 +1146,7 @@ export class Renderer {
       const isEntrance =
         match.state === STATES.ELF_ENTRANCE && elf.id === match.activeElfId;
       const isScoringFocus =
-        match.state === STATES.ROUND_SCORING && elf.scoreAwarded;
+        match.state === STATES.ROUND_SCORING && elf.id === match.scoringElfId;
 
       if (elf.status === 'shark_out') {
         this.drawSharkAttack(ctx, elf, match.camY);
@@ -1142,20 +1192,26 @@ export class Renderer {
       liftProgress = clamp(match.stateTimer / ELF_ENTRANCE_DURATION, 0, 1);
     }
 
-    // Dual silver elevator poles rising from hatch
-    const poleH = 85 * s * Math.min(1, liftProgress * 1.3);
-    ctx.strokeStyle = PALETTE.outline;
-    ctx.lineWidth = 5;
-    for (const dx of [-18 * s, 18 * s]) {
-      ctx.beginPath();
-      ctx.moveTo(p.screenX + dx, p.screenY);
-      ctx.lineTo(p.screenX + dx, p.screenY - poleH);
-      ctx.stroke();
-      ctx.strokeStyle = '#DCE2E8';
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
+    // Dual silver elevator poles rising from hatch (retracted once lift finishes or Moai lands)
+    const showPoles =
+      (intr && intr.id === 'elevator_snag') ||
+      (intr && intr.id === 'falling_moai' && intr.timer < 0.35) ||
+      (!intr && match.stateTimer < ELF_ENTRANCE_DURATION);
+    if (showPoles) {
+      const poleH = 85 * s * Math.min(1, liftProgress * 1.3);
       ctx.strokeStyle = PALETTE.outline;
       ctx.lineWidth = 5;
+      for (const dx of [-18 * s, 18 * s]) {
+        ctx.beginPath();
+        ctx.moveTo(p.screenX + dx, p.screenY);
+        ctx.lineTo(p.screenX + dx, p.screenY - poleH);
+        ctx.stroke();
+        ctx.strokeStyle = '#DCE2E8';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.strokeStyle = PALETTE.outline;
+        ctx.lineWidth = 5;
+      }
     }
 
     // Clip below hatch lip so elf visibly rises out of floor
@@ -1347,9 +1403,9 @@ export class Renderer {
         ctx.lineWidth = 2;
       }
 
-      // Censored variant: pixelated censor bar snaps over backside on slide!
-      if (isCensored && pose === 'sliding') {
-        const pxColors = ['#F6C8B0', '#E5B298', '#D89E82', '#F2C1A7'];
+      // Censored variant: bold high-contrast mosaic censor bar over backside!
+      if (isCensored && (pose === 'sliding' || elf.y > 100)) {
+        const pxColors = ['#1F2937', '#6B7280', '#D1D5DB', '#374151', '#9CA3AF'];
         for (let r = 0; r < 3; r++) {
           for (let c = 0; c < 6; c++) {
             ctx.fillStyle = pxColors[(r * 3 + c) % pxColors.length];
@@ -1748,8 +1804,12 @@ export class Renderer {
     if (!elf) return;
 
     const p = projectDeckPoint(elf.x, elf.y, match.camY, CANVAS_W, CANVAS_H);
-    const bx = clamp(p.screenX, 145, CANVAS_W - 145);
-    const by = clamp(p.screenY - 98 * Math.max(0.7, p.scale), 205, 470);
+    let bx = clamp(p.screenX, 155, CANVAS_W - 155);
+    let by = clamp(p.screenY - 98 * Math.max(0.7, p.scale), 205, 470);
+    // Keep speech bubbles clear of the dropped Storm Meter (centered at x=400, y=258)
+    if (this.stormMeterDrop > 0.25 && Math.abs(bx - 400) < 125 && by < 328) {
+      by = 334;
+    }
 
     ctx.save();
     // Comical green fart puff behind elf on rare fart gag!
@@ -1763,8 +1823,24 @@ export class Renderer {
     }
 
     ctx.font = '800 12px system-ui, sans-serif';
-    const textW = Math.min(260, Math.max(96, ctx.measureText(bubble.text).width + 26));
-    const bh = 30;
+    const maxLineW = 236;
+    const words = bubble.text.split(' ');
+    const lines = [];
+    let cur = '';
+    for (const w of words) {
+      const candidate = cur ? `${cur} ${w}` : w;
+      if (ctx.measureText(candidate).width <= maxLineW || !cur) {
+        cur = candidate;
+      } else {
+        lines.push(cur);
+        cur = w;
+      }
+    }
+    if (cur) lines.push(cur);
+
+    const widest = Math.max(...lines.map((l) => ctx.measureText(l).width));
+    const textW = Math.min(272, Math.max(96, widest + 24));
+    const bh = lines.length > 1 ? 44 : 30;
 
     ctx.fillStyle = '#FFFFFF';
     ctx.strokeStyle = PALETTE.outline;
@@ -1785,7 +1861,12 @@ export class Renderer {
     ctx.fillStyle = '#1A1A1A';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(bubble.text, bx, by);
+    if (lines.length === 1) {
+      ctx.fillText(lines[0], bx, by, textW - 14);
+    } else {
+      ctx.fillText(lines[0], bx, by - 7.5, textW - 14);
+      ctx.fillText(lines[1], bx, by + 7.5, textW - 14);
+    }
     ctx.restore();
   }
 
@@ -1901,17 +1982,17 @@ export class Renderer {
     ctx.fill();
     ctx.stroke();
 
-    // Jacket back lettering
+    // Jacket back lettering (kept cleanly above bottom prompt pill)
     ctx.fillStyle = '#FFFFFF';
     ctx.textAlign = 'center';
     if (isSanta) {
       ctx.font = 'italic 700 18px Georgia, serif';
-      ctx.fillText('Santa Claus', 0, -52);
+      ctx.fillText('Santa Claus', 0, -64);
     } else {
       ctx.font = '800 11px system-ui, sans-serif';
-      ctx.fillText("DINGLE'S", 0, -68);
-      ctx.fillText('USED ICE', 0, -54);
-      ctx.fillText('COMPANY', 0, -40);
+      ctx.fillText("DINGLE'S", 0, -76);
+      ctx.fillText('USED ICE', 0, -63);
+      ctx.fillText('COMPANY', 0, -50);
     }
 
     // Back of head + hair/hat
@@ -2040,7 +2121,7 @@ export class Renderer {
     if (this.stormMeterDrop <= 0.02) return;
 
     const cx = CANVAS_W * 0.50;
-    const tuckedY = 160;
+    const tuckedY = 128; // fully hidden behind scoreboard (bottom y=194) so it never pops
     const shownY = CANVAS_H * 0.43;
     const cy = tuckedY + (shownY - tuckedY) * this.stormMeterDrop;
     const r = CANVAS_H * 0.075; // 45px radius
@@ -2112,11 +2193,12 @@ export class Renderer {
     ctx.fill();
     ctx.restore();
 
-    // Condition label along bottom rim
+    // Condition label comfortably centered inside lower dial chord
     ctx.fillStyle = '#E8F5E9';
-    ctx.font = '700 9px system-ui, sans-serif';
+    ctx.font = '800 10px system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(tier.label.toUpperCase(), 0, r - 9);
+    ctx.textBaseline = 'middle';
+    ctx.fillText(tier.name.toUpperCase(), 0, r - 14);
 
     ctx.restore();
   }
@@ -2248,8 +2330,9 @@ export class Renderer {
   }
 
   drawThrowDots(ctx, startX, y, remaining, total, activeColor) {
+    const offset = total === 1 ? 30 : 0;
     for (let i = 0; i < total; i++) {
-      const cx = startX + i * 20;
+      const cx = startX + offset + i * 20;
       ctx.fillStyle = i < remaining ? activeColor : '#50565C';
       ctx.strokeStyle = PALETTE.outline;
       ctx.lineWidth = 1.5;
@@ -2271,12 +2354,12 @@ export class Renderer {
     ctx.stroke();
 
     const buttons = [
-      { rect: HUD_RECTS.quitBtn, label: 'QUIT' },
-      { rect: HUD_RECTS.helpBtn, label: 'HELP' },
-      { rect: HUD_RECTS.soundBtn, label: this.soundMuted ? 'MUTED' : 'SOUND' },
+      { rect: HUD_RECTS.quitBtn, label: this.quitConfirming ? 'QUIT?' : 'QUIT', warn: this.quitConfirming },
+      { rect: HUD_RECTS.helpBtn, label: 'HELP', warn: false },
+      { rect: HUD_RECTS.soundBtn, label: this.soundMuted ? 'MUTED' : 'SOUND', warn: false },
     ];
     for (const b of buttons) {
-      ctx.fillStyle = '#C92420';
+      ctx.fillStyle = b.warn ? '#D97706' : '#C92420';
       roundRectPath(ctx, b.rect.x, b.rect.y, b.rect.w, b.rect.h, 12);
       ctx.fill();
       ctx.stroke();
@@ -2416,20 +2499,26 @@ export class Renderer {
       ctx.textBaseline = 'middle';
       ctx.fillText(prompt, 400, 570);
       ctx.restore();
-    } else if (match.state === STATES.TURN_RESOLUTION && match.statusMessage) {
+    } else if (
+      match.statusMessage &&
+      (match.state === STATES.TURN_RESOLUTION ||
+        match.state === STATES.ROUND_INTRO ||
+        match.state === STATES.ROUND_SCORING ||
+        (match.state === STATES.ELF_ENTRANCE && match.activeInterruption))
+    ) {
       ctx.save();
-      ctx.fillStyle = 'rgba(26, 26, 26, 0.82)';
+      ctx.fillStyle = 'rgba(26, 26, 26, 0.84)';
       ctx.strokeStyle = '#FFFFFF';
       ctx.lineWidth = 2;
-      roundRectPath(ctx, 240, 554, 320, 32, 16);
+      roundRectPath(ctx, 210, 554, 380, 32, 16);
       ctx.fill();
       ctx.stroke();
 
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = '800 14px system-ui, sans-serif';
+      ctx.font = '800 13.5px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(match.statusMessage, 400, 570);
+      ctx.fillText(match.statusMessage, 400, 570, 356);
       ctx.restore();
     }
   }
