@@ -62,12 +62,56 @@
     return 0.07 + 0.86 * Math.max(0, Math.min(1, s));
   }
 
-  // Classifies an aim x-coordinate into gutter, outer whiff edge, or pin-hitting lane.
+  // Strike-capable "pocket" slivers on either side of the headpin, found by sweeping
+  // simulateRoll on a fresh rack (strikes at about 0.436-0.475 and 0.525-0.564).
+  const POCKET_MIN = 0.026;
+  const POCKET_MAX = 0.059;
+
+  function isPocketAim(aim) {
+    const d = Math.abs(aim - 0.5);
+    return d >= POCKET_MIN && d <= POCKET_MAX;
+  }
+
+  // Classifies an aim x-coordinate into gutter, outer whiff edge, strike pocket, or plain lane.
   function aimZone(aim) {
     if (aim < GUTTER_X || aim > 1 - GUTTER_X) return 'gutter';
     const outerReach = 0.284 - (BALL_R + PIN_R);
     if (aim < outerReach || aim > 1 - outerReach) return 'edge';
-    return 'lane';
+    return isPocketAim(aim) ? 'pocket' : 'lane';
+  }
+
+  // Keyboard shortcuts must not hijack browser combos such as Ctrl/Cmd+R (reload).
+  function hasShortcutModifier(e) {
+    return !!(e.ctrlKey || e.metaKey || e.altKey);
+  }
+
+  function isRestartShortcut(e) {
+    return e.code === 'KeyR' && !hasShortcutModifier(e);
+  }
+
+  // Only ask before discarding a game that is actually underway.
+  function needsRestartConfirm(game, phase) {
+    if (phase === 'ready' || phase === 'over') return false;
+    return true;
+  }
+
+  const HIT_REACTIONS = ['spin', 'yelp', 'fly', 'hat'];
+  const YELP_WORDS = ['Yikes!', 'Oof!', 'Eep!', 'My cocoa!'];
+
+  function hitHash(pinId, frame, seed) {
+    let h = (Math.imul(pinId | 0, 0x9e3779b1) ^ Math.imul(frame | 0, 0x85ebca6b) ^ Math.imul(seed | 0, 0xc2b2ae35)) >>> 0;
+    h = Math.imul(h ^ (h >>> 16), 0x45d9f3b) >>> 0;
+    h = Math.imul(h ^ (h >>> 16), 0x45d9f3b) >>> 0;
+    return (h ^ (h >>> 16)) >>> 0;
+  }
+
+  // Deterministic per-elf reaction so replays/rendering never flicker between kinds.
+  function hitReaction(pinId, frame, seed = 0) {
+    return HIT_REACTIONS[hitHash(pinId, frame, seed) % HIT_REACTIONS.length];
+  }
+
+  function yelpWord(pinId, frame, seed = 0) {
+    return YELP_WORDS[(hitHash(pinId, frame, seed) >>> 8) % YELP_WORDS.length];
   }
 
   function advanceCritter(critter, dt) {
@@ -429,7 +473,9 @@
   const api = {
     FRAMES, ARROW_COUNT, BALL_R, PIN_R, GUTTER_X, BALL_SPEED,
     CRITTER_Y, CRITTER_R, CRITTER_SPEED, DODGE_T, STEPS, BEST_KEY,
-    nextRandom, layoutPins, sweep, aimFromSweep, aimZone, advanceCritter,
+    nextRandom, layoutPins, sweep, aimFromSweep, aimZone, isPocketAim, advanceCritter,
+    hasShortcutModifier, isRestartShortcut, needsRestartConfirm,
+    HIT_REACTIONS, YELP_WORDS, hitReaction, yelpWord,
     simulateRoll, isSplit, scoreFrames, planCritter, createGame, roll,
     parseBest, updateBest,
   };
