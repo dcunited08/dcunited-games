@@ -391,3 +391,76 @@ test('best score helpers', () => {
   assert.deepEqual(L.updateBest(0, 0), { best: 0, isNew: false });
   assert.equal(L.BEST_KEY, 'dcunited-games.elf-bowling.best');
 });
+
+test('isRestartShortcut only fires for a bare R key', () => {
+  assert.equal(L.isRestartShortcut({ code: 'KeyR' }), true);
+  assert.equal(L.isRestartShortcut({ code: 'KeyR', ctrlKey: false, metaKey: false, altKey: false }), true);
+  assert.equal(L.isRestartShortcut({ code: 'KeyR', ctrlKey: true }), false);
+  assert.equal(L.isRestartShortcut({ code: 'KeyR', metaKey: true }), false);
+  assert.equal(L.isRestartShortcut({ code: 'KeyR', altKey: true }), false);
+  assert.equal(L.isRestartShortcut({ code: 'KeyM' }), false);
+});
+
+test('shortcut modifier guard also covers other shortcuts', () => {
+  assert.equal(L.hasShortcutModifier({ ctrlKey: true }), true);
+  assert.equal(L.hasShortcutModifier({ metaKey: true }), true);
+  assert.equal(L.hasShortcutModifier({ altKey: true }), true);
+  assert.equal(L.hasShortcutModifier({}), false);
+});
+
+test('needsRestartConfirm asks only when a game is underway', () => {
+  const g = L.createGame(1);
+  assert.equal(L.needsRestartConfirm(g, 'ready'), false);
+  assert.equal(L.needsRestartConfirm(g, 'over'), false);
+  assert.equal(L.needsRestartConfirm(g, 'aim'), true);
+  assert.equal(L.needsRestartConfirm(g, 'rolling'), true);
+  const scored = L.createGame(1);
+  scored.rolls.push(3);
+  assert.equal(L.needsRestartConfirm(scored, 'ready'), false);
+  assert.equal(L.needsRestartConfirm(scored, 'weird'), true);
+  assert.equal(L.needsRestartConfirm(scored, 'over'), false);
+});
+
+test('pocket aim zone matches simulated strike capability', () => {
+  assert.equal(L.aimZone(0.5), 'lane');
+  assert.equal(L.isPocketAim(0.5), false);
+  assert.equal(L.aimZone(0.45), 'pocket');
+  assert.equal(L.aimZone(0.55), 'pocket');
+  assert.equal(L.aimZone(0.05), 'gutter');
+  assert.equal(L.aimZone(0.2), 'edge');
+  assert.equal(L.aimZone(0.35), 'lane');
+  let pocketCount = 0;
+  const strikeAims = [];
+  for (let i = 0; i <= 1000; i++) {
+    const aim = 0.3 + i * 0.0004;
+    const strike = L.simulateRoll(L.layoutPins(), aim).fallen.length === 10;
+    if (L.isPocketAim(aim)) {
+      pocketCount++;
+      assert.ok(strike, `pocket aim ${aim} should strike`);
+      assert.equal(L.aimZone(aim), 'pocket');
+    }
+    // Wide strike bands must be in the pocket zone (ignore single-sample slivers).
+    if (strike) strikeAims.push(aim);
+  }
+  assert.ok(pocketCount > 100);
+  const sides = strikeAims.filter(a => !L.isPocketAim(a) && Math.abs(a - 0.5) > 0.01);
+  assert.ok(sides.length < 0.2 * strikeAims.length, 'most strike-capable aims are pocket');
+  // Both sides of the headpin have a pocket.
+  assert.ok(L.isPocketAim(0.45) && L.isPocketAim(0.55));
+});
+
+test('hitReaction is deterministic and covers every reaction kind', () => {
+  const kinds = new Set();
+  for (let id = 1; id <= 10; id++) {
+    for (let frame = 1; frame <= 10; frame++) {
+      const k = L.hitReaction(id, frame, 7);
+      assert.equal(k, L.hitReaction(id, frame, 7));
+      assert.ok(L.HIT_REACTIONS.includes(k));
+      kinds.add(k);
+    }
+  }
+  assert.deepEqual([...kinds].sort(), ['fly', 'hat', 'spin', 'yelp']);
+  assert.ok(L.YELP_WORDS.length >= 4);
+  assert.ok(L.YELP_WORDS.includes(L.yelpWord(3, 2, 9)));
+  assert.equal(L.yelpWord(3, 2, 9), L.yelpWord(3, 2, 9));
+});

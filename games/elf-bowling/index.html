@@ -205,17 +205,17 @@
   <span>Best <b id="best">0</b></span>
 </div>
 <button id="action" type="button">Play</button>
-<p class="help">Classic 1999 split-screen bowling! Line up the gold aim cursor just beside the headpin for a pocket strike, then tap (or Space) to bowl. Watch the cheeky elves up close in the top pin cam!</p>
+<p class="help">Tap when the arrow is just left or right of center.</p>
 </div>
 <div class="board-area">
 <div class="board">
   <canvas id="game" width="400" height="500" aria-label="Elf Bowling split-screen lane"></canvas>
   <div class="overlay" id="overlay">
     <h2 id="overlay-title">Elf Bowling</h2>
-    <p id="overlay-text" class="poem">The elves went on strike in the North Pole snow,
-Demanding more cocoa and half the toy load.
-Grab Santa's blue ball, aim just off dead center,
-And bowl all ten frames in this holiday winter!</p>
+    <p id="overlay-text" class="poem">Elves struck in the snow,
+for cocoa and rest.
+Aim just off center,
+and bowl your best!</p>
     <button id="start" type="button">Play</button>
   </div>
 </div>
@@ -468,7 +468,29 @@ And bowl all ten frames in this holiday winter!</p>
     updateHud();
   }
 
+  let restartArmed = false;
+  let restartTimer = 0;
+  function disarmRestart() {
+    restartArmed = false;
+    clearTimeout(restartTimer);
+    restartBtn.textContent = '↻ New';
+    restartBtn.title = 'Restart game (R)';
+  }
+  // Starts a new game, asking first (two-step button) if the current one is underway.
+  function requestRestart() {
+    if (!restartArmed && L.needsRestartConfirm(game, phase)) {
+      restartArmed = true;
+      restartBtn.textContent = 'Sure? Tap again';
+      restartBtn.title = 'Start a new game? Your current game will be lost.';
+      clearTimeout(restartTimer);
+      restartTimer = setTimeout(disarmRestart, 3000);
+      return;
+    }
+    begin();
+  }
+
   function begin() {
+    disarmRestart();
     getAudio();
     game = L.createGame();
     displayedScoring = L.scoreFrames([]);
@@ -568,6 +590,7 @@ And bowl all ten frames in this holiday winter!</p>
 
     flight = null;
     if (game.over) {
+      disarmRestart();
       const u = L.updateBest(best, r.score);
       best = u.best;
       bestEl.textContent = best;
@@ -592,6 +615,7 @@ And bowl all ten frames in this holiday winter!</p>
     const alpha = opts.alpha !== undefined ? opts.alpha : 1;
     const signText = opts.signText || null;
     const crookedHat = !!opts.crookedHat;
+    const hatOff = opts.hatOff || null;
 
     ctx.save();
     ctx.globalAlpha = alpha;
@@ -689,8 +713,14 @@ And bowl all ten frames in this holiday winter!</p>
     else ctx.arc(0, -s * 1.02, s * 0.16, 0.2, Math.PI - 0.2);
     ctx.stroke();
 
-    // Pointy elf hat with golden jingle bell.
+    // Pointy elf hat with golden jingle bell (popped off and flying away for 'hat' reactions).
     ctx.save();
+    if (hatOff) {
+      ctx.rotate(-angle);
+      ctx.translate(hatOff.dx * s, hatOff.dy * s - s * 1.85);
+      ctx.rotate(hatOff.rot);
+      ctx.translate(0, s * 1.85);
+    }
     if (crookedHat) {
       ctx.translate(s * 0.15, -s * 1.52);
       ctx.rotate(0.5);
@@ -912,8 +942,9 @@ And bowl all ten frames in this holiday winter!</p>
     ctx.restore();
   }
 
-  function drawSpeechBubble(x, y, text, minY = 26) {
+  function drawSpeechBubble(x, y, text, minY = 26, alpha = 1) {
     ctx.save();
+    ctx.globalAlpha = alpha;
     ctx.font = '700 11.5px system-ui, sans-serif';
     const tw = ctx.measureText(text).width;
     const bw = tw + 16, bh = 23;
@@ -1017,7 +1048,7 @@ And bowl all ten frames in this holiday winter!</p>
       const zone = L.aimZone(curAim);
       const axBot = Math.max(10, Math.min(W - 10, pinCamX(curAim, 0.56)));
       const axHead = Math.max(10, Math.min(W - 10, pinCamX(curAim, 0.94)));
-      const col = zone === 'gutter' ? 'rgba(239, 68, 68, 0.42)' : zone === 'edge' ? 'rgba(249, 115, 22, 0.38)' : 'rgba(234, 179, 8, 0.48)';
+      const col = zone === 'gutter' ? 'rgba(239, 68, 68, 0.42)' : zone === 'edge' ? 'rgba(249, 115, 22, 0.38)' : zone === 'pocket' ? 'rgba(234, 179, 8, 0.48)' : 'rgba(186, 230, 253, 0.55)';
       ctx.save();
       ctx.strokeStyle = col;
       ctx.lineWidth = 2;
@@ -1027,8 +1058,8 @@ And bowl all ten frames in this holiday winter!</p>
       ctx.lineTo(axHead, pinCamY(0.94));
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.fillStyle = zone === 'gutter' ? '#ef4444' : zone === 'edge' ? '#f97316' : '#facc15';
-      ctx.strokeStyle = '#78350f';
+      ctx.fillStyle = zone === 'gutter' ? '#ef4444' : zone === 'edge' ? '#f97316' : zone === 'pocket' ? '#facc15' : '#bae6fd';
+      ctx.strokeStyle = zone === 'pocket' ? '#78350f' : '#0c4a6e';
       ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.moveTo(axBot, TOP_H - 14);
@@ -1064,6 +1095,7 @@ And bowl all ten frames in this holiday winter!</p>
     const signText = PROTEST_SIGNS[game.frame % PROTEST_SIGNS.length];
     const activeHatGag = showFreshRack && flight ? flight.nextHatGag : hatGagPin;
     const deferredSigns = [];
+    const deferredYelps = [];
     const drawList = [];
 
     for (const p of pinsToDraw) {
@@ -1076,12 +1108,41 @@ And bowl all ten frames in this holiday winter!</p>
         const ny = imp.y + imp.vy * travel * 0.42;
         const alpha = Math.max(0, 1 - dt * 1.55);
         if (alpha > 0.02) {
-          drawList.push({
-            y: ny,
-            draw: () => drawElf(pinCamX(nx, ny), pinCamY(ny), pinCamScale(p.y), p.id, 'tumbling', {
-              angle: (imp.vx >= 0 ? 1 : -1) * dt * 11,
+          const kind = L.hitReaction(p.id, flight.result.frame, flight.result.rollInFrame);
+          const baseS = pinCamScale(p.y);
+          const fx = pinCamX(nx, ny);
+          const fy = pinCamY(ny);
+          if (kind === 'yelp') {
+            // Bubble sits off to the side, above the elf, drawn in a top pass with matching fade.
+            const side = fx > W / 2 ? -1 : 1;
+            deferredYelps.push({
+              x: fx + side * (baseS * 2.4 + 24),
+              y: fy - baseS * 2.2,
+              text: L.yelpWord(p.id, flight.result.frame, flight.result.rollInFrame),
               alpha,
-            }),
+            });
+          }
+          drawList.push({
+            y: kind === 'fly' ? -1 : ny,
+            draw: () => {
+              if (kind === 'fly') {
+                // Flies toward the camera: grows and rises in front of the rack while fading.
+                const grow = 1 + Math.min(dt, 0.9) * 2.4;
+                drawElf(fx, fy - dt * 40, baseS * grow, p.id, 'tumbling', { angle: (imp.vx >= 0 ? 1 : -1) * dt * 5, alpha });
+              } else if (kind === 'hat') {
+                // Hat pops off and sails away while the elf wobbles in place.
+                drawElf(fx, fy, baseS, p.id, 'tumbling', {
+                  angle: (imp.vx >= 0 ? 1 : -1) * dt * 4,
+                  alpha,
+                  hatOff: { dx: (imp.vx >= 0 ? 1 : -1) * dt * 3.2, dy: -dt * 4.5 + dt * dt * 3, rot: dt * 9 },
+                });
+              } else {
+                drawElf(fx, fy, baseS, p.id, 'tumbling', {
+                  angle: (imp.vx >= 0 ? 1 : -1) * dt * 11,
+                  alpha,
+                });
+              }
+            },
           });
         }
       } else {
@@ -1137,6 +1198,7 @@ And bowl all ten frames in this holiday winter!</p>
     }
     for (const item of drawList) item.draw();
     for (const sg of deferredSigns) drawSignOverlay(sg.x, sg.y, sg.s, sg.text);
+    for (const ylp of deferredYelps) drawSpeechBubble(ylp.x, ylp.y, ylp.text, 14, ylp.alpha);
     ctx.restore();
 
     // Close-up mechanical pinsetter bar dropping down on steel rods!
@@ -1326,18 +1388,18 @@ And bowl all ten frames in this holiday winter!</p>
       const px = laneX(axFrac, ayFrac);
       const py = laneY(ayFrac);
       const lit = curAim !== null && i === closestIdx;
-      const zone = L.aimZone(axFrac);
+      const zone = lit ? L.aimZone(curAim) : L.aimZone(axFrac);
       const isCenter = i === mid;
       ctx.save();
       ctx.translate(px, py);
       if (lit) {
-        ctx.shadowColor = zone === 'gutter' ? '#ef4444' : zone === 'edge' ? '#f97316' : '#f59e0b';
+        ctx.shadowColor = zone === 'gutter' ? '#ef4444' : zone === 'edge' ? '#f97316' : zone === 'pocket' ? '#f59e0b' : '#7dd3fc';
         ctx.shadowBlur = 10;
       }
       ctx.fillStyle = lit
-        ? (zone === 'gutter' ? '#ef4444' : zone === 'edge' ? '#fb923c' : '#facc15')
+        ? (zone === 'gutter' ? '#ef4444' : zone === 'edge' ? '#fb923c' : zone === 'pocket' ? '#facc15' : '#bae6fd')
         : (zone === 'gutter' ? 'rgba(220, 38, 38, 0.28)' : zone === 'edge' ? 'rgba(234, 88, 12, 0.24)' : 'rgba(3, 105, 161, 0.28)');
-      ctx.strokeStyle = lit ? '#78350f' : 'rgba(15, 35, 64, 0.22)';
+      ctx.strokeStyle = lit ? (zone === 'pocket' ? '#78350f' : '#0c4a6e') : 'rgba(15, 35, 64, 0.22)';
       ctx.lineWidth = 1.1;
       if (isCenter) {
         drawChevron(-6);
@@ -1351,10 +1413,10 @@ And bowl all ten frames in this holiday winter!</p>
     // Continuous sliding aim cursor & subtle trajectory guide up the lane.
     if (curAim !== null) {
       const zone = L.aimZone(curAim);
-      const aimColor = zone === 'gutter' ? '#ef4444' : zone === 'edge' ? '#f97316' : '#eab308';
+      const aimColor = zone === 'gutter' ? '#ef4444' : zone === 'edge' ? '#f97316' : zone === 'pocket' ? '#eab308' : '#bae6fd';
       const guideX = zone === 'gutter' ? (curAim < 0.5 ? L.GUTTER_X * 0.5 : 1 - L.GUTTER_X * 0.5) : curAim;
       ctx.save();
-      ctx.strokeStyle = zone === 'gutter' ? 'rgba(239, 68, 68, 0.35)' : zone === 'edge' ? 'rgba(249, 115, 22, 0.32)' : 'rgba(234, 179, 8, 0.42)';
+      ctx.strokeStyle = zone === 'gutter' ? 'rgba(239, 68, 68, 0.35)' : zone === 'edge' ? 'rgba(249, 115, 22, 0.32)' : zone === 'pocket' ? 'rgba(234, 179, 8, 0.42)' : 'rgba(186, 230, 253, 0.5)';
       ctx.lineWidth = 2;
       ctx.setLineDash([5, 5]);
       ctx.beginPath();
@@ -1609,7 +1671,7 @@ And bowl all ten frames in this holiday winter!</p>
 
   startBtn.addEventListener('click', () => tap());
   actionBtn.addEventListener('click', () => { tap(); actionBtn.blur(); });
-  restartBtn.addEventListener('click', () => { begin(); restartBtn.blur(); });
+  restartBtn.addEventListener('click', () => { requestRestart(); restartBtn.blur(); });
   muteBtn.addEventListener('click', toggleMute);
   canvas.addEventListener('pointerdown', e => {
     if (e.button !== 0 || !e.isPrimary) return;
@@ -1618,14 +1680,15 @@ And bowl all ten frames in this holiday winter!</p>
   });
   document.addEventListener('keydown', e => {
     if (e.repeat) return;
+    if (L.hasShortcutModifier(e)) return;
     if (e.code === 'KeyM') {
       e.preventDefault();
       toggleMute();
       return;
     }
-    if (e.code === 'KeyR') {
+    if (L.isRestartShortcut(e)) {
       e.preventDefault();
-      begin();
+      requestRestart();
       return;
     }
     if (e.code === 'Space' || e.code === 'Enter') {
