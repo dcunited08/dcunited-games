@@ -29,10 +29,18 @@ import {
   computeOscillation,
 } from './fsm.js';
 
+import {
+  LANDSCAPE_W,
+  LANDSCAPE_H,
+  LANDSCAPE_HUD_RECTS,
+  getViewportLayout,
+  toIcebergCoords as mapToIcebergCoords,
+} from './layout.js';
+
 export { projectDeckPoint, projectMinimapPoint };
 
-export const CANVAS_W = 800;
-export const CANVAS_H = 600;
+export const CANVAS_W = LANDSCAPE_W;
+export const CANVAS_H = LANDSCAPE_H;
 
 export const PALETTE = {
   outline: '#1A1A1A',
@@ -74,16 +82,8 @@ export const PALETTE = {
   treeGreen: '#1F7A3A',
 };
 
-// Normalized HUD rectangles converted to 800x600 pixel coords
-export const HUD_RECTS = {
-  minimapOuter: { x: 8, y: 6, w: 76, h: 450 },
-  minimapDeck: { x: 18, y: 24, w: 56, h: 414 },
-  pod: { x: 672, y: 12, w: 120, h: 198 },
-  quitBtn: { x: 686, y: 24, w: 92, h: 24 },
-  helpBtn: { x: 686, y: 54, w: 92, h: 24 },
-  soundBtn: { x: 686, y: 84, w: 92, h: 24 },
-  compass: { cx: 732, cy: 158, r: 36 },
-};
+// Normalized HUD rectangles converted to 800x600 pixel coords (landscape default)
+export const HUD_RECTS = LANDSCAPE_HUD_RECTS;
 
 function roundRectPath(ctx, x, y, w, h, r) {
   const rad = Math.min(r, w / 2, h / 2);
@@ -108,10 +108,40 @@ export class Renderer {
     this.stormMeterDrop = 0; // 0 = tucked behind scoreboard, 1 = fully visible
     this.soundMuted = false;
     this.quitConfirming = false;
+    this.layout = getViewportLayout(false);
+    this.w = this.layout.w;
+    this.h = this.layout.h;
+    this.hud = this.layout.hud;
+    this.isPortrait = false;
+    this.isTouch = false;
+    this.dpr = 1;
+    this.setLayout(false, false);
+  }
+
+  setLayout(isPortrait, isTouch = false) {
+    this.layout = getViewportLayout(Boolean(isPortrait));
+    this.isPortrait = this.layout.isPortrait;
+    this.isTouch = Boolean(isTouch);
+    this.w = this.layout.w;
+    this.h = this.layout.h;
+    this.hud = this.layout.hud;
+    const dpr = Math.min(globalThis.devicePixelRatio || 1, 2);
+    this.dpr = dpr;
+    const targetW = Math.round(this.w * dpr);
+    const targetH = Math.round(this.h * dpr);
+    if (this.canvas.width !== targetW || this.canvas.height !== targetH) {
+      this.canvas.width = targetW;
+      this.canvas.height = targetH;
+    }
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  toIcebergCoords(canvasX, canvasY) {
+    return mapToIcebergCoords(canvasX, canvasY, this.layout);
   }
 
   spawnCollisionStars(x, y, camY) {
-    const p = projectDeckPoint(x, y, camY, CANVAS_W, CANVAS_H);
+    const p = projectDeckPoint(x, y, camY, this.w, this.h);
     for (let i = 0; i < 6; i++) {
       const angle = (Math.PI * 2 * i) / 6 + Math.random() * 0.4;
       const speed = 45 + Math.random() * 75;
@@ -129,7 +159,7 @@ export class Renderer {
   }
 
   spawnSplash(x, y, camY) {
-    const p = projectDeckPoint(x, y, camY, CANVAS_W, CANVAS_H);
+    const p = projectDeckPoint(x, y, camY, this.w, this.h);
     for (let i = 0; i < 10; i++) {
       const angle = -Math.PI * (0.15 + Math.random() * 0.7);
       const speed = 70 + Math.random() * 110;
@@ -211,39 +241,50 @@ export class Renderer {
 
   drawGameOverScene(ctx, match, timeSec) {
     this.drawSkyAndOcean(ctx, 1, timeSec);
+    const W = this.w;
+    const H = this.h;
+    const beachTop = this.isPortrait ? 430 : 385;
 
     // Tropical beach celebration foreground
     ctx.fillStyle = '#F5D687';
     ctx.strokeStyle = PALETTE.outline;
     ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.moveTo(0, 385);
-    ctx.quadraticCurveTo(400, 345, CANVAS_W, 390);
-    ctx.lineTo(CANVAS_W, CANVAS_H);
-    ctx.lineTo(0, CANVAS_H);
+    ctx.moveTo(0, beachTop);
+    ctx.quadraticCurveTo(W * 0.5, beachTop - 40, W, beachTop + 5);
+    ctx.lineTo(W, H);
+    ctx.lineTo(0, H);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
     // Left & right swaying palm trees
     const sway = Math.sin(timeSec * 1.8) * 6;
-    for (const [bx, dir] of [
-      [78, 1],
-      [722, -1],
-    ]) {
+    const palms = this.isPortrait
+      ? [
+          [44, 1],
+          [W - 44, -1],
+        ]
+      : [
+          [78, 1],
+          [722, -1],
+        ];
+    const palmBaseY = H - 40;
+    const palmTopY = this.isPortrait ? 280 : 250;
+    for (const [bx, dir] of palms) {
       ctx.strokeStyle = PALETTE.outline;
       ctx.lineWidth = 14;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(bx, 560);
-      ctx.quadraticCurveTo(bx + dir * 24, 420, bx + dir * 48 + sway, 250);
+      ctx.moveTo(bx, palmBaseY);
+      ctx.quadraticCurveTo(bx + dir * 24, (palmBaseY + palmTopY) * 0.5, bx + dir * 42 + sway, palmTopY);
       ctx.stroke();
       ctx.strokeStyle = '#9A6331';
       ctx.lineWidth = 10;
       ctx.stroke();
 
-      const tx = bx + dir * 48 + sway;
-      const ty = 250;
+      const tx = bx + dir * 42 + sway;
+      const ty = palmTopY;
       ctx.fillStyle = '#1F8A44';
       ctx.strokeStyle = PALETTE.outline;
       ctx.lineWidth = 2;
@@ -252,25 +293,38 @@ export class Renderer {
         ctx.translate(tx, ty);
         ctx.rotate(ang);
         ctx.beginPath();
-        ctx.ellipse(46, 0, 48, 13, 0, 0, Math.PI * 2);
+        ctx.ellipse(42, 0, 44, 12, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
         ctx.restore();
       }
     }
 
-    // Father Christmas (wreath) vs. Unemployed portraits flanking the Game Over modal
+    // Father Christmas (wreath) vs. Unemployed portraits
     const santaWon = match.winner === 'santa';
-    this.drawEndPortrait(ctx, 178, 228, 'santa', santaWon);
-    this.drawEndPortrait(ctx, 622, 228, 'dingle', !santaWon);
+    if (this.isPortrait) {
+      this.drawEndPortrait(ctx, 152, 346, 'santa', santaWon, 0.88);
+      this.drawEndPortrait(ctx, 388, 346, 'dingle', !santaWon, 0.88);
+    } else {
+      this.drawEndPortrait(ctx, 178, 228, 'santa', santaWon, 1.0);
+      this.drawEndPortrait(ctx, 622, 228, 'dingle', !santaWon, 1.0);
+    }
 
     // Celebrating elves cheering on the beach!
-    const cheerElves = [
-      { x: 250, y: 540, ownerId: 'santa', phase: 0 },
-      { x: 350, y: 552, ownerId: 'santa', phase: 1.5 },
-      { x: 450, y: 552, ownerId: 'dingle', phase: 2.6 },
-      { x: 550, y: 540, ownerId: 'dingle', phase: 4.0 },
-    ];
+    const cheerY = H - 60;
+    const cheerElves = this.isPortrait
+      ? [
+          { x: 115, y: cheerY, ownerId: 'santa', phase: 0 },
+          { x: 215, y: cheerY + 12, ownerId: 'santa', phase: 1.5 },
+          { x: 325, y: cheerY + 12, ownerId: 'dingle', phase: 2.6 },
+          { x: 425, y: cheerY, ownerId: 'dingle', phase: 4.0 },
+        ]
+      : [
+          { x: 250, y: 540, ownerId: 'santa', phase: 0 },
+          { x: 350, y: 552, ownerId: 'santa', phase: 1.5 },
+          { x: 450, y: 552, ownerId: 'dingle', phase: 2.6 },
+          { x: 550, y: 540, ownerId: 'dingle', phase: 4.0 },
+        ];
     for (const ce of cheerElves) {
       const hop = Math.abs(Math.sin(timeSec * 5 + ce.phase)) * 18;
       this.drawCartoonElfSprite(
@@ -287,10 +341,11 @@ export class Renderer {
     }
   }
 
-  drawEndPortrait(ctx, cx, cy, who, isWinner) {
+  drawEndPortrait(ctx, cx, cy, who, isWinner, scale = 1.0) {
     const isSanta = who === 'santa';
     ctx.save();
     ctx.translate(cx, cy);
+    ctx.scale(scale, scale);
 
     // Portrait plaque
     ctx.fillStyle = '#FFFDF5';
@@ -399,19 +454,29 @@ export class Renderer {
 
   drawCoinTossScene(ctx, match, timeSec) {
     this.drawSkyAndOcean(ctx, 1, timeSec);
+    const W = this.w;
+    const H = this.h;
+    const beachY = this.isPortrait ? 470 : 420;
 
     // Tropical beach sand foreground
     ctx.fillStyle = '#F3D486';
     ctx.strokeStyle = PALETTE.outline;
     ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.moveTo(0, 420);
-    ctx.quadraticCurveTo(400, 385, CANVAS_W, 425);
-    ctx.lineTo(CANVAS_W, CANVAS_H);
-    ctx.lineTo(0, CANVAS_H);
+    ctx.moveTo(0, beachY);
+    ctx.quadraticCurveTo(W * 0.5, beachY - 35, W, beachY + 5);
+    ctx.lineTo(W, H);
+    ctx.lineTo(0, H);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+
+    ctx.save();
+    if (this.isPortrait) {
+      const s = W / 800;
+      ctx.translate(0, 185);
+      ctx.scale(s, s);
+    }
 
     // Right-side yellow landing sand pile
     ctx.fillStyle = '#ECC15B';
@@ -529,39 +594,47 @@ export class Renderer {
       ctx.fill();
       ctx.stroke();
     }
+    ctx.restore();
 
     // Header banner for Elf Flip
+    const bw = Math.min(440, W - 32);
     ctx.save();
     ctx.fillStyle = '#FFFDF5';
     ctx.strokeStyle = PALETTE.outline;
     ctx.lineWidth = 3;
-    roundRectPath(ctx, 180, 26, 440, 58, 12);
+    roundRectPath(ctx, (W - bw) / 2, 26, bw, 58, 12);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = '#CC1E1E';
-    ctx.font = '900 21px system-ui, sans-serif';
+    ctx.font = `900 ${this.isPortrait ? 18 : 21}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const title =
       ct.phase === 'done'
         ? `${ct.result.toUpperCase()}! ${ct.winner === 'santa' ? 'SANTA' : 'DINGLE'} GETS HAMMER`
         : 'ELF FLIP COIN TOSS';
-    ctx.fillText(title, 400, 48);
+    ctx.fillText(title, W / 2, 48, bw - 20);
     ctx.fillStyle = '#1E2B3A';
     ctx.font = '700 12px system-ui, sans-serif';
     const callerLabel = match.mode === '2p' ? 'Player 1 (Santa)' : 'Santa';
+    const choosePrompt =
+      this.isPortrait || this.isTouch
+        ? `${callerLabel}: Tap Heads or Tails for last-throw hammer`
+        : `${callerLabel}: Press H (Heads) or T (Tails) for last-throw hammer`;
     const sub =
       ct.phase === 'choose'
-        ? `${callerLabel}: Press H (Heads) or T (Tails) for last-throw hammer`
+        ? choosePrompt
         : ct.phase === 'animating'
           ? `${callerLabel} called ${ct.call.toUpperCase()}…`
           : `${ct.winner === 'santa' ? 'Dingle' : 'Santa'} throws first • ${ct.winner === 'santa' ? 'Santa' : 'Dingle'} throws last!`;
-    ctx.fillText(sub, 400, 70);
+    ctx.fillText(sub, W / 2, 70, bw - 20);
     ctx.restore();
   }
 
   drawSkyAndOcean(ctx, round, timeSec) {
-    const horizonY = CANVAS_H * 0.50;
+    const W = this.w;
+    const H = this.h;
+    const horizonY = H * 0.50;
     const isStorm = round >= 3;
 
     // Sky gradient
@@ -569,34 +642,34 @@ export class Renderer {
     skyGrad.addColorStop(0, isStorm ? PALETTE.skyStormTop : PALETTE.skyTop);
     skyGrad.addColorStop(1, isStorm ? PALETTE.skyStormBottom : PALETTE.skyBottom);
     ctx.fillStyle = skyGrad;
-    ctx.fillRect(0, 0, CANVAS_W, horizonY);
+    ctx.fillRect(0, 0, W, horizonY);
 
     // Drifting cartoon clouds
     const cloudConfigs = [
       { baseX: 165, y: 120, s: 1.0, speed: 6 },
-      { baseX: 540, y: 175, s: 0.85, speed: 4.5 },
-      { baseX: 350, y: 230, s: 0.7, speed: 8 },
+      { baseX: 440, y: 185, s: 0.85, speed: 4.5 },
+      { baseX: 290, y: 245, s: 0.7, speed: 8 },
     ];
     for (const c of cloudConfigs) {
-      const cx = ((c.baseX + timeSec * c.speed) % (CANVAS_W + 160)) - 80;
+      const cx = ((c.baseX + timeSec * c.speed) % (W + 160)) - 80;
       this.drawCloud(ctx, cx, c.y, c.s, isStorm);
     }
 
     // Iconic royal purple ocean
-    const seaGrad = ctx.createLinearGradient(0, horizonY, 0, CANVAS_H);
+    const seaGrad = ctx.createLinearGradient(0, horizonY, 0, H);
     seaGrad.addColorStop(0, PALETTE.oceanTop);
     seaGrad.addColorStop(1, PALETTE.oceanDeep);
     ctx.fillStyle = seaGrad;
-    ctx.fillRect(0, horizonY, CANVAS_W, CANVAS_H - horizonY);
+    ctx.fillRect(0, horizonY, W, H - horizonY);
 
     // Subtle animated wave crests
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
     ctx.lineWidth = 2;
-    for (let row = 0; row < 5; row++) {
-      const wy = horizonY + 26 + row * 52;
+    for (let row = 0; row < 6; row++) {
+      const wy = horizonY + 26 + row * 56;
       const offset = Math.sin(timeSec * 1.4 + row * 1.7) * 18;
       ctx.beginPath();
-      for (let wx = 40; wx < CANVAS_W; wx += 140) {
+      for (let wx = 40; wx < W; wx += 140) {
         ctx.moveTo(wx + offset, wy);
         ctx.quadraticCurveTo(wx + 22 + offset, wy - 5, wx + 44 + offset, wy);
       }
@@ -605,7 +678,7 @@ export class Renderer {
 
     // Sharp white horizon seam
     ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(0, horizonY - 1.5, CANVAS_W, 3);
+    ctx.fillRect(0, horizonY - 1.5, W, 3);
   }
 
   drawCloud(ctx, x, y, s, isStorm) {
@@ -630,11 +703,16 @@ export class Renderer {
   drawIceberg(ctx, timeSec, iceberg) {
     const sinkOffset = iceberg ? iceberg.sinkProgress * 145 : 0;
     const bob = Math.sin(timeSec * 1.2) * 1.8;
+    const { tx, ty, scale } = this.layout.iceberg;
+
+    ctx.save();
+    ctx.translate(tx, ty);
+    ctx.scale(scale, scale);
 
     // Clip below waterline so sinking iceberg submerges smoothly into the sea
     ctx.save();
     ctx.beginPath();
-    ctx.rect(520, 0, 240, 326);
+    ctx.rect(520, -200, 240, 526);
     ctx.clip();
 
     if (sinkOffset < 140) {
@@ -706,7 +784,7 @@ export class Renderer {
     // Draw interactive penguins, balloons, and floating score callouts
     if (iceberg) {
       for (const p of iceberg.penguins) {
-        this.drawIcebergPenguin(ctx, p);
+        this.drawIcebergPenguin(ctx, p, ty);
       }
       for (const c of iceberg.callouts) {
         const alpha = clamp(c.life / c.maxLife, 0, 1);
@@ -723,10 +801,17 @@ export class Renderer {
         ctx.restore();
       }
     }
+    ctx.restore();
   }
 
-  drawIcebergPenguin(ctx, p) {
+  drawIcebergPenguin(ctx, p, tyOffset = 0) {
+    // Fade smoothly near top edge of canvas so floating balloons never look chopped off
+    const screenTop = p.y - 46 + tyOffset;
+    const topAlpha = screenTop < 26 ? clamp((screenTop + 18) / 44, 0, 1) : 1;
+    if (topAlpha <= 0.02) return;
+
     ctx.save();
+    ctx.globalAlpha = topAlpha;
     ctx.translate(p.x, p.y);
     ctx.strokeStyle = PALETTE.outline;
     ctx.lineWidth = 1.8;
@@ -793,8 +878,8 @@ export class Renderer {
   }
 
   drawSternSharks(ctx, match, timeSec) {
-    const leftStern = projectDeckPoint(45, DECK_LENGTH + 30, match.camY, CANVAS_W, CANVAS_H);
-    const rightStern = projectDeckPoint(255, DECK_LENGTH + 30, match.camY, CANVAS_W, CANVAS_H);
+    const leftStern = projectDeckPoint(45, DECK_LENGTH + 30, match.camY, this.w, this.h);
+    const rightStern = projectDeckPoint(255, DECK_LENGTH + 30, match.camY, this.w, this.h);
 
     // Two lurking gray shark fins/heads behind the 400 stern edge
     const sharks = [
@@ -834,10 +919,10 @@ export class Renderer {
     const nearY = camY - 115;
     const farY = DECK_LENGTH;
 
-    const pNL = projectDeckPoint(0, nearY, camY, CANVAS_W, CANVAS_H);
-    const pNR = projectDeckPoint(DECK_WIDTH, nearY, camY, CANVAS_W, CANVAS_H);
-    const pFL = projectDeckPoint(0, farY, camY, CANVAS_W, CANVAS_H);
-    const pFR = projectDeckPoint(DECK_WIDTH, farY, camY, CANVAS_W, CANVAS_H);
+    const pNL = projectDeckPoint(0, nearY, camY, this.w, this.h);
+    const pNR = projectDeckPoint(DECK_WIDTH, nearY, camY, this.w, this.h);
+    const pFL = projectDeckPoint(0, farY, camY, this.w, this.h);
+    const pFR = projectDeckPoint(DECK_WIDTH, farY, camY, this.w, this.h);
 
     // Deck wooden side lip (thickness under stern)
     ctx.fillStyle = '#7E6542';
@@ -853,7 +938,7 @@ export class Renderer {
     ctx.stroke();
 
     // Main warm tan wood trapezoid
-    const deckGrad = ctx.createLinearGradient(0, pFL.screenY, 0, CANVAS_H);
+    const deckGrad = ctx.createLinearGradient(0, pFL.screenY, 0, this.h);
     deckGrad.addColorStop(0, PALETTE.deckMid);
     deckGrad.addColorStop(1, PALETTE.deckLight);
     ctx.fillStyle = deckGrad;
@@ -871,8 +956,8 @@ export class Renderer {
     ctx.strokeStyle = 'rgba(105, 80, 46, 0.28)';
     ctx.lineWidth = 1.5;
     for (let px = 30; px < DECK_WIDTH; px += 30) {
-      const a = projectDeckPoint(px, nearY, camY, CANVAS_W, CANVAS_H);
-      const b = projectDeckPoint(px, farY, camY, CANVAS_W, CANVAS_H);
+      const a = projectDeckPoint(px, nearY, camY, this.w, this.h);
+      const b = projectDeckPoint(px, farY, camY, this.w, this.h);
       ctx.beginPath();
       ctx.moveTo(a.screenX, a.screenY);
       ctx.lineTo(b.screenX, b.screenY);
@@ -887,10 +972,10 @@ export class Renderer {
       { y0: ZONE_BOUNDS.Z400, y1: ZONE_BOUNDS.STERN, color: 'rgba(232,74,39,0.22)', label: '400' },
     ];
     for (const band of zoneBands) {
-      const bl0 = projectDeckPoint(0, band.y0, camY, CANVAS_W, CANVAS_H);
-      const br0 = projectDeckPoint(DECK_WIDTH, band.y0, camY, CANVAS_W, CANVAS_H);
-      const bl1 = projectDeckPoint(0, band.y1, camY, CANVAS_W, CANVAS_H);
-      const br1 = projectDeckPoint(DECK_WIDTH, band.y1, camY, CANVAS_W, CANVAS_H);
+      const bl0 = projectDeckPoint(0, band.y0, camY, this.w, this.h);
+      const br0 = projectDeckPoint(DECK_WIDTH, band.y0, camY, this.w, this.h);
+      const bl1 = projectDeckPoint(0, band.y1, camY, this.w, this.h);
+      const br1 = projectDeckPoint(DECK_WIDTH, band.y1, camY, this.w, this.h);
 
       ctx.fillStyle = band.color;
       ctx.beginPath();
@@ -912,7 +997,7 @@ export class Renderer {
       // Painted zone score number centered in zone, sized to band height so labels never overlap
       const bandHeight = Math.abs(bl0.screenY - bl1.screenY);
       if (bandHeight >= 7) {
-        const mid = projectDeckPoint(DECK_WIDTH * 0.5, (band.y0 + band.y1) * 0.5, camY, CANVAS_W, CANVAS_H);
+        const mid = projectDeckPoint(DECK_WIDTH * 0.5, (band.y0 + band.y1) * 0.5, camY, this.w, this.h);
         const fontSize = clamp(Math.floor(bandHeight * 0.78), 8, 34);
         ctx.fillStyle = 'rgba(255, 255, 255, 0.90)';
         ctx.font = `900 ${fontSize}px system-ui, sans-serif`;
@@ -924,7 +1009,7 @@ export class Renderer {
 
     // Launch circle & floor hatch at y = LAUNCH_Y (30)
     if (camY < 180) {
-      const lc = projectDeckPoint(150, 30, camY, CANVAS_W, CANVAS_H);
+      const lc = projectDeckPoint(150, 30, camY, this.w, this.h);
       const rx = 64 * lc.scale;
       const ry = 22 * lc.scale;
 
@@ -987,7 +1072,7 @@ export class Renderer {
       // Rail posts
       for (const py of posts) {
         if (py < nearY - 20 || py > railEnd) continue;
-        const base = projectDeckPoint(sideX + sign * 4, py, camY, CANVAS_W, CANVAS_H);
+        const base = projectDeckPoint(sideX + sign * 4, py, camY, this.w, this.h);
         const postH = 26 * base.scale;
         ctx.strokeStyle = PALETTE.outline;
         ctx.lineWidth = Math.max(2, 4 * base.scale);
@@ -1005,8 +1090,8 @@ export class Renderer {
       }
 
       // Top & mid rail bars
-      const pN = projectDeckPoint(sideX + sign * 4, nearY, camY, CANVAS_W, CANVAS_H);
-      const pF = projectDeckPoint(sideX + sign * 4, railEnd, camY, CANVAS_W, CANVAS_H);
+      const pN = projectDeckPoint(sideX + sign * 4, nearY, camY, this.w, this.h);
+      const pF = projectDeckPoint(sideX + sign * 4, railEnd, camY, this.w, this.h);
       for (const hMult of [26, 14]) {
         ctx.strokeStyle = PALETTE.outline;
         ctx.lineWidth = 4;
@@ -1039,8 +1124,8 @@ export class Renderer {
 
     for (let c = 0; c <= cols; c++) {
       const gx = (c / cols) * DECK_WIDTH;
-      const a = projectDeckPoint(gx, yStart, camY, CANVAS_W, CANVAS_H);
-      const b = projectDeckPoint(gx, yEnd, camY, CANVAS_W, CANVAS_H);
+      const a = projectDeckPoint(gx, yStart, camY, this.w, this.h);
+      const b = projectDeckPoint(gx, yEnd, camY, this.w, this.h);
       ctx.beginPath();
       ctx.moveTo(a.screenX, a.screenY);
       ctx.lineTo(b.screenX, b.screenY);
@@ -1049,8 +1134,8 @@ export class Renderer {
 
     for (let r = 0; r <= rows; r++) {
       const gy = yStart + (r / rows) * (yEnd - yStart);
-      const a = projectDeckPoint(0, gy, camY, CANVAS_W, CANVAS_H);
-      const b = projectDeckPoint(DECK_WIDTH, gy, camY, CANVAS_W, CANVAS_H);
+      const a = projectDeckPoint(0, gy, camY, this.w, this.h);
+      const b = projectDeckPoint(DECK_WIDTH, gy, camY, this.w, this.h);
       ctx.beginPath();
       ctx.moveTo(a.screenX, a.screenY);
       ctx.lineTo(b.screenX, b.screenY);
@@ -1068,10 +1153,10 @@ export class Renderer {
 
     const xStart = rayXAt(yStart);
     const xEnd = rayXAt(yEnd);
-    const pBL = projectDeckPoint(clamp(xStart - halfCorridor, 0, DECK_WIDTH), yStart, camY, CANVAS_W, CANVAS_H);
-    const pBR = projectDeckPoint(clamp(xStart + halfCorridor, 0, DECK_WIDTH), yStart, camY, CANVAS_W, CANVAS_H);
-    const pTL = projectDeckPoint(clamp(xEnd - halfCorridor, 0, DECK_WIDTH), yEnd, camY, CANVAS_W, CANVAS_H);
-    const pTR = projectDeckPoint(clamp(xEnd + halfCorridor, 0, DECK_WIDTH), yEnd, camY, CANVAS_W, CANVAS_H);
+    const pBL = projectDeckPoint(clamp(xStart - halfCorridor, 0, DECK_WIDTH), yStart, camY, this.w, this.h);
+    const pBR = projectDeckPoint(clamp(xStart + halfCorridor, 0, DECK_WIDTH), yStart, camY, this.w, this.h);
+    const pTL = projectDeckPoint(clamp(xEnd - halfCorridor, 0, DECK_WIDTH), yEnd, camY, this.w, this.h);
+    const pTR = projectDeckPoint(clamp(xEnd + halfCorridor, 0, DECK_WIDTH), yEnd, camY, this.w, this.h);
 
     ctx.fillStyle = match.aimStep === AIM_STEPS.AIM ? PALETTE.aimHighlight : 'rgba(255, 230, 0, 0.22)';
     ctx.beginPath();
@@ -1083,8 +1168,8 @@ export class Renderer {
     ctx.fill();
 
     // Crisp center launch vector line
-    const pOrigin = projectDeckPoint(xStart, yStart, camY, CANVAS_W, CANVAS_H);
-    const pTip = projectDeckPoint(xEnd, yEnd, camY, CANVAS_W, CANVAS_H);
+    const pOrigin = projectDeckPoint(xStart, yStart, camY, this.w, this.h);
+    const pTip = projectDeckPoint(xEnd, yEnd, camY, this.w, this.h);
     ctx.strokeStyle = match.aimStep === AIM_STEPS.AIM ? 'rgba(26, 26, 26, 0.72)' : 'rgba(26, 26, 26, 0.35)';
     ctx.lineWidth = 2;
     ctx.setLineDash([6, 4]);
@@ -1101,8 +1186,8 @@ export class Renderer {
       const fillY = Math.min(yEnd, predictedY);
       const overStern = predictedY > yEnd;
       const fillX = rayXAt(fillY);
-      const pPL = projectDeckPoint(clamp(fillX - halfCorridor, 0, DECK_WIDTH), fillY, camY, CANVAS_W, CANVAS_H);
-      const pPR = projectDeckPoint(clamp(fillX + halfCorridor, 0, DECK_WIDTH), fillY, camY, CANVAS_W, CANVAS_H);
+      const pPL = projectDeckPoint(clamp(fillX - halfCorridor, 0, DECK_WIDTH), fillY, camY, this.w, this.h);
+      const pPR = projectDeckPoint(clamp(fillX + halfCorridor, 0, DECK_WIDTH), fillY, camY, this.w, this.h);
 
       const pwrGrad = ctx.createLinearGradient(0, pBL.screenY, 0, pTL.screenY);
       pwrGrad.addColorStop(0, 'rgba(56, 224, 92, 0.78)');
@@ -1122,7 +1207,7 @@ export class Renderer {
       ctx.stroke();
 
       // Target landing ring along the ray (turns bright red if shot would fly off the stern)
-      const pLand = projectDeckPoint(fillX, fillY, camY, CANVAS_W, CANVAS_H);
+      const pLand = projectDeckPoint(fillX, fillY, camY, this.w, this.h);
       ctx.fillStyle = overStern ? 'rgba(255, 42, 42, 0.85)' : 'rgba(255, 255, 255, 0.92)';
       ctx.strokeStyle = '#1A1A1A';
       ctx.lineWidth = 2;
@@ -1173,7 +1258,7 @@ export class Renderer {
   }
 
   drawElevatorElf(ctx, elf, match, timeSec) {
-    const p = projectDeckPoint(elf.x, elf.y, match.camY, CANVAS_W, CANVAS_H);
+    const p = projectDeckPoint(elf.x, elf.y, match.camY, this.w, this.h);
     const s = p.scale;
     const intr = match.activeInterruption;
 
@@ -1217,7 +1302,7 @@ export class Renderer {
     // Clip below hatch lip so elf visibly rises out of floor
     ctx.save();
     ctx.beginPath();
-    ctx.rect(0, 0, CANVAS_W, p.screenY + 8);
+    ctx.rect(0, 0, this.w, p.screenY + 8);
     ctx.clip();
     const liftOffset = (1 - Math.min(1, liftProgress * 1.2)) * 75 * s;
     ctx.save();
@@ -1241,7 +1326,7 @@ export class Renderer {
 
   drawSideFallElf(ctx, elf, camY) {
     const t = clamp(elf.animTimer / SIDE_FALL_DURATION, 0, 1);
-    const p = projectDeckPoint(elf.x, elf.y, camY, CANVAS_W, CANVAS_H);
+    const p = projectDeckPoint(elf.x, elf.y, camY, this.w, this.h);
     const arcY = -Math.sin(t * Math.PI) * 55 * p.scale + t * t * 140 * p.scale;
     ctx.save();
     ctx.translate(p.screenX, p.screenY + arcY);
@@ -1252,7 +1337,7 @@ export class Renderer {
 
   drawSharkAttack(ctx, elf, camY) {
     const t = clamp(elf.animTimer / SHARK_OUT_DURATION, 0, 1);
-    const p = projectDeckPoint(clamp(elf.x, 20, DECK_WIDTH - 20), DECK_LENGTH, camY, CANVAS_W, CANVAS_H);
+    const p = projectDeckPoint(clamp(elf.x, 20, DECK_WIDTH - 20), DECK_LENGTH, camY, this.w, this.h);
     const s = Math.max(0.45, p.scale);
 
     // Elf tumbles over stern in first 45% of animation
@@ -1322,7 +1407,7 @@ export class Renderer {
   }
 
   drawDeckElf(ctx, elf, camY, timeSec, stretch, showScorePlacard, activeGag = null) {
-    const p = projectDeckPoint(elf.x, elf.y, camY, CANVAS_W, CANVAS_H);
+    const p = projectDeckPoint(elf.x, elf.y, camY, this.w, this.h);
     const s = p.scale;
 
     // Ground shadow
@@ -1717,7 +1802,7 @@ export class Renderer {
     const intr = match.activeInterruption;
     if (!intr || intr.id !== 'falling_moai') return;
 
-    const p = projectDeckPoint(150, 30, match.camY, CANVAS_W, CANVAS_H);
+    const p = projectDeckPoint(150, 30, match.camY, this.w, this.h);
     const t = intr.timer;
 
     // 0..0.4s: drops vertically from top of screen; 0.4..1.2s: sits on elf ("Hi there.");
@@ -1803,12 +1888,15 @@ export class Renderer {
     const elf = match.elves.find((e) => e.id === bubble.elfId && e.status !== 'removed');
     if (!elf) return;
 
-    const p = projectDeckPoint(elf.x, elf.y, match.camY, CANVAS_W, CANVAS_H);
-    let bx = clamp(p.screenX, 155, CANVAS_W - 155);
-    let by = clamp(p.screenY - 98 * Math.max(0.7, p.scale), 205, 470);
-    // Keep speech bubbles clear of the dropped Storm Meter (centered at x=400, y=258)
-    if (this.stormMeterDrop > 0.25 && Math.abs(bx - 400) < 125 && by < 328) {
-      by = 334;
+    const p = projectDeckPoint(elf.x, elf.y, match.camY, this.w, this.h);
+    const marginX = this.isPortrait ? 132 : 155;
+    let bx = clamp(p.screenX, marginX, this.w - marginX);
+    let by = clamp(p.screenY - 108 * Math.max(0.72, p.scale), 185, this.h - 120);
+    // Keep speech bubbles clear of the dropped Storm Meter
+    const storm = this.layout.storm;
+    const stormClearY = storm.shownY + storm.r + 24;
+    if (this.stormMeterDrop > 0.25 && Math.abs(bx - storm.cx) < 120 && by < stormClearY) {
+      by = stormClearY + 6;
     }
 
     ctx.save();
@@ -1823,7 +1911,7 @@ export class Renderer {
     }
 
     ctx.font = '800 12px system-ui, sans-serif';
-    const maxLineW = 236;
+    const maxLineW = this.isPortrait ? 210 : 236;
     const words = bubble.text.split(' ');
     const lines = [];
     let cur = '';
@@ -1839,7 +1927,7 @@ export class Renderer {
     if (cur) lines.push(cur);
 
     const widest = Math.max(...lines.map((l) => ctx.measureText(l).width));
-    const textW = Math.min(272, Math.max(96, widest + 24));
+    const textW = Math.min(this.isPortrait ? 242 : 272, Math.max(96, widest + 24));
     const bh = lines.length > 1 ? 44 : 30;
 
     ctx.fillStyle = '#FFFFFF';
@@ -1873,21 +1961,23 @@ export class Renderer {
   drawForegroundDecor(ctx, match) {
     // Scroll foreground Santa/Dingle back sprites & potted Christmas trees out as camY advances
     const offset = match.camY * 1.35;
-    if (offset > 220) return;
+    if (offset > 240) return;
 
     ctx.save();
     ctx.translate(0, offset);
 
     // Potted Christmas Trees on left & right foreground
-    this.drawChristmasTree(ctx, 112, 576, 1.0);
-    this.drawChristmasTree(ctx, 688, 576, 1.0);
+    const tr = this.layout.trees;
+    this.drawChristmasTree(ctx, tr.leftX, tr.baseY, tr.scale);
+    this.drawChristmasTree(ctx, tr.rightX, tr.baseY, tr.scale);
 
     // Active thrower (back view) positioned behind launch circle
+    const th = this.layout.thrower;
     if (match.state !== STATES.TITLE_SCREEN && match.state !== STATES.ROUND_SCORING) {
       if (match.activePlayer === 'santa') {
-        this.drawThrowerBack(ctx, 252, 595, 'santa');
+        this.drawThrowerBack(ctx, th.santaX, th.baseY, 'santa', th.scale);
       } else {
-        this.drawThrowerBack(ctx, 548, 595, 'dingle');
+        this.drawThrowerBack(ctx, th.dingleX, th.baseY, 'dingle', th.scale);
       }
     }
 
@@ -1964,10 +2054,11 @@ export class Renderer {
     ctx.restore();
   }
 
-  drawThrowerBack(ctx, cx, baseY, who) {
+  drawThrowerBack(ctx, cx, baseY, who, scale = 1.0) {
     const isSanta = who === 'santa';
     ctx.save();
     ctx.translate(cx, baseY);
+    ctx.scale(scale, scale);
     ctx.strokeStyle = PALETTE.outline;
     ctx.lineWidth = 2.5;
 
@@ -2051,8 +2142,8 @@ export class Renderer {
   }
 
   drawMinimap(ctx, match) {
-    const outer = HUD_RECTS.minimapOuter;
-    const deck = HUD_RECTS.minimapDeck;
+    const outer = this.hud.minimapOuter;
+    const deck = this.hud.minimapDeck;
 
     // Riveted silver-gray frame
     ctx.fillStyle = PALETTE.minimapFrame;
@@ -2120,36 +2211,36 @@ export class Renderer {
   drawStormMeter(ctx, match) {
     if (this.stormMeterDrop <= 0.02) return;
 
-    const cx = CANVAS_W * 0.50;
-    const tuckedY = 128; // fully hidden behind scoreboard (bottom y=194) so it never pops
-    const shownY = CANVAS_H * 0.43;
+    const { cx, tuckedY, shownY, r } = this.layout.storm;
     const cy = tuckedY + (shownY - tuckedY) * this.stormMeterDrop;
-    const r = CANVAS_H * 0.075; // 45px radius
+    const dialScale = r / 45;
 
     const tier = getStormTier(match.round);
     const angle = computeStormAngle(match.round, match.stormTime);
 
     ctx.save();
     ctx.translate(cx, cy);
+    ctx.scale(dialScale, dialScale);
 
+    const baseR = 45;
     // Silver mounting strut
     ctx.fillStyle = PALETTE.stormBezel;
     ctx.strokeStyle = PALETTE.outline;
     ctx.lineWidth = 2;
-    ctx.fillRect(-10, -r - 36, 20, 40);
-    ctx.strokeRect(-10, -r - 36, 20, 40);
+    ctx.fillRect(-10, -baseR - 36, 20, 40);
+    ctx.strokeRect(-10, -baseR - 36, 20, 40);
 
     // Outer silver bezel
     ctx.fillStyle = PALETTE.stormBezel;
     ctx.beginPath();
-    ctx.arc(0, 0, r + 6, 0, Math.PI * 2);
+    ctx.arc(0, 0, baseR + 6, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
     // Dark nautical olive face
     ctx.fillStyle = PALETTE.stormFace;
     ctx.beginPath();
-    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.arc(0, 0, baseR, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
@@ -2157,8 +2248,8 @@ export class Renderer {
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.moveTo(-r + 6, 4);
-    ctx.lineTo(r - 6, 4);
+    ctx.moveTo(-baseR + 6, 4);
+    ctx.lineTo(baseR - 6, 4);
     ctx.stroke();
 
     // Tilting boat-hull silhouette with mast (exaggerated slightly so tilt reads instantly)
@@ -2198,14 +2289,18 @@ export class Renderer {
     ctx.font = '800 10px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(tier.name.toUpperCase(), 0, r - 14);
+    ctx.fillText(tier.name.toUpperCase(), 0, baseR - 14);
 
     ctx.restore();
   }
 
   drawCruiseShipAndScoreboard(ctx, match) {
-    // 1. S.S. Kringle Cruise Ship (X: 0.24-0.77 => 192..616, Y: 0.01-0.21 => 6..126)
+    // 1. S.S. Kringle Cruise Ship & LED Scoreboard scaled cleanly to current layout
+    const ship = this.layout.ship;
     ctx.save();
+    ctx.translate(ship.cx, ship.yOffset);
+    ctx.scale(ship.scale, ship.scale);
+    ctx.translate(-400, 0);
     ctx.strokeStyle = PALETTE.outline;
     ctx.lineWidth = 2;
 
@@ -2256,7 +2351,7 @@ export class Renderer {
     ctx.textAlign = 'center';
     ctx.fillText('S.S. KRINGLE CRUISE  •  EB2', 404, 100);
 
-    // 2. Suspended Metallic LED Scoreboard Panel (X: 0.32-0.68 => 256..544, Y: 0.18-0.32 => 108..194)
+    // 2. Suspended Metallic LED Scoreboard Panel
     const sx = 256;
     const sy = 110;
     const sw = 288;
@@ -2344,35 +2439,36 @@ export class Renderer {
   }
 
   drawControlPod(ctx, match) {
-    const pod = HUD_RECTS.pod;
+    const pod = this.hud.pod;
     ctx.save();
     ctx.fillStyle = PALETTE.hudHousing;
     ctx.strokeStyle = PALETTE.outline;
     ctx.lineWidth = 2;
-    roundRectPath(ctx, pod.x, pod.y, pod.w, pod.h, 18);
+    roundRectPath(ctx, pod.x, pod.y, pod.w, pod.h, this.isPortrait ? 14 : 18);
     ctx.fill();
     ctx.stroke();
 
     const buttons = [
-      { rect: HUD_RECTS.quitBtn, label: this.quitConfirming ? 'QUIT?' : 'QUIT', warn: this.quitConfirming },
-      { rect: HUD_RECTS.helpBtn, label: 'HELP', warn: false },
-      { rect: HUD_RECTS.soundBtn, label: this.soundMuted ? 'MUTED' : 'SOUND', warn: false },
+      { rect: this.hud.quitBtn, label: this.quitConfirming ? 'QUIT?' : 'QUIT', warn: this.quitConfirming },
+      { rect: this.hud.helpBtn, label: 'HELP', warn: false },
+      { rect: this.hud.soundBtn, label: this.soundMuted ? 'MUTED' : 'SOUND', warn: false },
     ];
     for (const b of buttons) {
       ctx.fillStyle = b.warn ? '#D97706' : '#C92420';
-      roundRectPath(ctx, b.rect.x, b.rect.y, b.rect.w, b.rect.h, 12);
+      roundRectPath(ctx, b.rect.x, b.rect.y, b.rect.w, b.rect.h, 11);
       ctx.fill();
       ctx.stroke();
 
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = '800 11px system-ui, sans-serif';
+      ctx.font = `800 ${this.isPortrait ? 10 : 11}px system-ui, sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(b.label, b.rect.x + b.rect.w / 2, b.rect.y + b.rect.h / 2 + 0.5);
     }
 
     // Compass rose / porthole dial
-    const c = HUD_RECTS.compass;
+    const c = this.hud.compass;
+    const needleLen = c.r * 0.5;
     ctx.fillStyle = '#EBF3FA';
     ctx.beginPath();
     ctx.arc(c.cx, c.cy, c.r, 0, Math.PI * 2);
@@ -2380,11 +2476,11 @@ export class Renderer {
     ctx.stroke();
 
     ctx.fillStyle = '#1E2B3A';
-    ctx.font = '800 9px system-ui, sans-serif';
-    ctx.fillText('N', c.cx, c.cy - c.r + 9);
-    ctx.fillText('S', c.cx, c.cy + c.r - 8);
-    ctx.fillText('E', c.cx + c.r - 9, c.cy + 1);
-    ctx.fillText('W', c.cx - c.r + 9, c.cy + 1);
+    ctx.font = `800 ${this.isPortrait ? 7.5 : 9}px system-ui, sans-serif`;
+    ctx.fillText('N', c.cx, c.cy - c.r + (this.isPortrait ? 7 : 9));
+    ctx.fillText('S', c.cx, c.cy + c.r - (this.isPortrait ? 6 : 8));
+    ctx.fillText('E', c.cx + c.r - (this.isPortrait ? 7 : 9), c.cy + 1);
+    ctx.fillText('W', c.cx - c.r + (this.isPortrait ? 7 : 9), c.cy + 1);
 
     // Compass needle gently wobbles with ship roll
     const needleAngle = computeStormAngle(match.round, match.stormTime) * 1.6;
@@ -2393,16 +2489,16 @@ export class Renderer {
     ctx.rotate(needleAngle);
     ctx.fillStyle = '#CC1E1E';
     ctx.beginPath();
-    ctx.moveTo(0, -18);
-    ctx.lineTo(5, 0);
-    ctx.lineTo(-5, 0);
+    ctx.moveTo(0, -needleLen);
+    ctx.lineTo(4, 0);
+    ctx.lineTo(-4, 0);
     ctx.closePath();
     ctx.fill();
     ctx.fillStyle = '#1E2B3A';
     ctx.beginPath();
-    ctx.moveTo(0, 18);
-    ctx.lineTo(5, 0);
-    ctx.lineTo(-5, 0);
+    ctx.moveTo(0, needleLen);
+    ctx.lineTo(4, 0);
+    ctx.lineTo(-4, 0);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
@@ -2411,19 +2507,26 @@ export class Renderer {
   }
 
   drawBannersAndPrompts(ctx, match, timeSec) {
-    // Round Intro or Round Scoring banner
+    const W = this.w;
+    const H = this.h;
+    const cx = W / 2;
+    const bannerY = this.layout.bannerY;
+
+    // Round Intro or Round Scoring banner (sized cleanly to clear iceberg)
     if (match.state === STATES.ROUND_INTRO || match.state === STATES.ROUND_SCORING) {
       const lines = match.bannerText.split('\n');
-      const bw = match.state === STATES.ROUND_SCORING ? 440 : 320;
-      const bh = lines.length > 1 ? 74 : 46;
-      const bx = (CANVAS_W - bw) / 2;
-      const by = 210;
+      const bw =
+        match.state === STATES.ROUND_SCORING
+          ? this.layout.scoringBannerW
+          : this.layout.introBannerW;
+      const bh = lines.length > 1 ? 70 : 44;
+      const bx = (W - bw) / 2;
 
       ctx.save();
       ctx.fillStyle = '#FFFDF5';
       ctx.strokeStyle = PALETTE.outline;
       ctx.lineWidth = 3;
-      roundRectPath(ctx, bx, by, bw, bh, 10);
+      roundRectPath(ctx, bx, bannerY, bw, bh, 10);
       ctx.fill();
       ctx.stroke();
 
@@ -2431,14 +2534,14 @@ export class Renderer {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       if (lines.length === 1) {
-        ctx.font = '900 18px system-ui, sans-serif';
-        ctx.fillText(lines[0], CANVAS_W / 2, by + bh / 2);
+        ctx.font = `900 ${this.isPortrait ? 14.5 : 16.5}px system-ui, sans-serif`;
+        ctx.fillText(lines[0], cx, bannerY + bh / 2, bw - 20);
       } else {
-        ctx.font = '900 22px system-ui, sans-serif';
-        ctx.fillText(lines[0], CANVAS_W / 2, by + 24);
+        ctx.font = `900 ${this.isPortrait ? 20 : 22}px system-ui, sans-serif`;
+        ctx.fillText(lines[0], cx, bannerY + 23, bw - 20);
         ctx.fillStyle = '#1E2B3A';
-        ctx.font = '800 18px system-ui, sans-serif';
-        ctx.fillText(lines[1], CANVAS_W / 2, by + 52);
+        ctx.font = `800 ${this.isPortrait ? 16 : 18}px system-ui, sans-serif`;
+        ctx.fillText(lines[1], cx, bannerY + 50, bw - 20);
       }
       ctx.restore();
     }
@@ -2452,22 +2555,28 @@ export class Renderer {
         (match.state === STATES.PLAYER_AIM_AND_LAUNCH && match.aimStep === AIM_STEPS.GRAB))
     ) {
       const signText = MULTIPLIER_SIGNS[activeElf.multiplier] || `${activeElf.multiplier}X POINTS!`;
+      const mw = this.layout.multBannerW;
+      const my = bannerY + 8;
       ctx.save();
       ctx.fillStyle = PALETTE.multiplierYellow;
       ctx.strokeStyle = PALETTE.outline;
       ctx.lineWidth = 3;
-      roundRectPath(ctx, 225, 224, 350, 52, 10);
+      roundRectPath(ctx, cx - mw / 2, my, mw, 48, 10);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#1A1A1A';
-      ctx.font = '900 18px system-ui, sans-serif';
+      ctx.font = `900 ${this.isPortrait ? 15.5 : 18}px system-ui, sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(`★ ${activeElf.multiplier}X: ${signText} ★`, 400, 250);
+      ctx.fillText(`★ ${activeElf.multiplier}X: ${signText} ★`, cx, my + 24, mw - 18);
       ctx.restore();
     }
 
     // Clear 3-step action callout pill near bottom during PLAYER_AIM_AND_LAUNCH
+    const pillY = H - 46;
+    const pillW = Math.min(400, W - 36);
+    const touchCopy = this.isPortrait || this.isTouch;
+
     if (match.state === STATES.PLAYER_AIM_AND_LAUNCH) {
       let prompt = '';
       if (isAiTurn(match)) {
@@ -2476,11 +2585,12 @@ export class Renderer {
             ? 'DINGLE IS LINING UP A KNOCKBACK SHOT!'
             : 'DINGLE IS AIMING…';
       } else if (match.aimStep === AIM_STEPS.GRAB) {
-        prompt = `${match.activePlayer === 'santa' ? 'SANTA' : 'DINGLE'}: CLICK ELF OR SPACE TO GRAB`;
+        const who = match.activePlayer === 'santa' ? 'SANTA' : 'DINGLE';
+        prompt = touchCopy ? `${who}: TAP TO GRAB ELF` : `${who}: CLICK ELF OR SPACE TO GRAB`;
       } else if (match.aimStep === AIM_STEPS.AIM) {
-        prompt = 'CLICK OR PRESS SPACE TO LOCK AIM';
+        prompt = touchCopy ? 'TAP TO LOCK AIM' : 'CLICK OR PRESS SPACE TO LOCK AIM';
       } else {
-        prompt = 'CLICK OR PRESS SPACE TO LAUNCH!';
+        prompt = touchCopy ? 'TAP TO LAUNCH!' : 'CLICK OR PRESS SPACE TO LAUNCH!';
       }
 
       const pulse = 0.92 + 0.08 * Math.sin(timeSec * 6);
@@ -2489,7 +2599,7 @@ export class Renderer {
       ctx.fillStyle = 'rgba(26, 26, 26, 0.84)';
       ctx.strokeStyle = isAiTurn(match) ? '#60A5FA' : '#FFE600';
       ctx.lineWidth = 2;
-      roundRectPath(ctx, 200, 554, 400, 32, 16);
+      roundRectPath(ctx, cx - pillW / 2, pillY, pillW, 32, 16);
       ctx.fill();
       ctx.stroke();
 
@@ -2497,7 +2607,7 @@ export class Renderer {
       ctx.font = '800 13px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(prompt, 400, 570);
+      ctx.fillText(prompt, cx, pillY + 16, pillW - 20);
       ctx.restore();
     } else if (
       match.statusMessage &&
@@ -2506,11 +2616,12 @@ export class Renderer {
         match.state === STATES.ROUND_SCORING ||
         (match.state === STATES.ELF_ENTRANCE && match.activeInterruption))
     ) {
+      const sw = Math.min(380, W - 36);
       ctx.save();
       ctx.fillStyle = 'rgba(26, 26, 26, 0.84)';
       ctx.strokeStyle = '#FFFFFF';
       ctx.lineWidth = 2;
-      roundRectPath(ctx, 210, 554, 380, 32, 16);
+      roundRectPath(ctx, cx - sw / 2, pillY, sw, 32, 16);
       ctx.fill();
       ctx.stroke();
 
@@ -2518,7 +2629,7 @@ export class Renderer {
       ctx.font = '800 13.5px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(match.statusMessage, 400, 570, 356);
+      ctx.fillText(match.statusMessage, cx, pillY + 16, sw - 20);
       ctx.restore();
     }
   }

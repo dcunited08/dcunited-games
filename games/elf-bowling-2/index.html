@@ -2,10 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Elves in Paradise: Elf Bowling 2</title>
 <link rel="stylesheet" href="../shared.css">
-<link rel="stylesheet" href="style.css">
 <style>
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
@@ -20,8 +19,10 @@
     align-items: center;
     justify-content: center;
     gap: 8px;
-    padding: 10px 12px;
+    padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
     touch-action: manipulation;
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
     user-select: none;
     -webkit-user-select: none;
   }
@@ -51,19 +52,31 @@
     .panel > * { width: 100%; max-width: none; }
     .board-area { order: 0; flex: 1 1 0; width: auto; height: auto; min-width: 0; min-height: 0; }
   }
-  @media (max-height: 520px) { body { padding: 6px; gap: 6px; } .panel { gap: 6px; } }
+  @media (max-height: 520px) {
+    body {
+      padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+      gap: 6px;
+    }
+    .panel { gap: 6px; }
+  }
   @media (max-height: 680px) { .help { display: none; } }
 </style>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div class="panel">
-  <nav class="game-nav">
-    <a class="back-link" href="../../index.html">← All games</a>
-  </nav>
-  <header>
-    <h1>Elf Bowling 2</h1>
-    <button id="mute" type="button" aria-pressed="false" title="Toggle sound (M)">🔊 Sound</button>
-  </header>
+  <div class="top-bar">
+    <nav class="game-nav">
+      <a class="back-link" href="../../index.html">← All games</a>
+    </nav>
+    <header>
+      <h1>Elf Bowling 2</h1>
+      <div class="header-actions">
+        <button id="rules-top" type="button" aria-label="Rules and settings" title="Rules &amp; Settings">❓</button>
+        <button id="mute" type="button" aria-pressed="false" title="Toggle sound (M)"><span aria-hidden="true">🔊</span><span class="btn-label"> Sound</span></button>
+      </div>
+    </header>
+  </div>
   <div class="scores" aria-label="Match summary">
     <span>Round <b id="hud-round">1/3</b></span>
     <span>Score <b id="hud-score">0 – 0</b></span>
@@ -86,7 +99,7 @@
         <span class="phase-badge">S.S. Kringle Cruise</span>
         <h2>Elves in Paradise: Elf Bowling 2</h2>
         <p>After the 1999 North Pole strike, Santa's elves demanded a tropical cruise to Micronesia. Now Santa's elder brother <b>Dingle Kringle</b> challenges him to a 3-round deck shuffleboard showdown for the Father Christmas wreath!</p>
-        <p>Click/tap or press <b>Spacebar</b> in 3 beats: <b>Grab</b> → <b>Aim</b> → <b>Power</b>.</p>
+        <p>Tap or press <b>Space</b> in 3 beats: <b>Grab</b> → <b>Aim</b> → <b>Power</b>.</p>
       </div>
       <div class="btn-row">
         <button id="btn-1p" class="btn-primary" type="button">1 PLAYER</button>
