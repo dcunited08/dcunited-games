@@ -67,4 +67,53 @@ for (const name of games) {
     const card = new RegExp(`<a class="game-card" href="games/${name}/index\\.html"`);
     assert.match(home, card);
   });
+
+  test(`${name}: links the shared apple-touch-icon and favicon`, () => {
+    assert.match(html, /<link rel="icon" type="image\/svg\+xml" href="\.\.\/\.\.\/icons\/favicon\.svg">/);
+    assert.match(html, /<link rel="apple-touch-icon" sizes="180x180" href="\.\.\/\.\.\/icons\/apple-touch-icon\.png">/);
+  });
+}
+
+function pngDimensions(relPath) {
+  const buf = fs.readFileSync(path.join(root, relPath));
+  assert.equal(buf.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', `${relPath} is a valid PNG`);
+  return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+}
+
+test('Mosaic icon assets and web manifest exist with expected dimensions', () => {
+  const svg = read('icons', 'favicon.svg');
+  assert.match(svg, /<svg\b/);
+  assert.match(svg, /#00443E/i);
+  assert.deepEqual(pngDimensions('icons/apple-touch-icon.png'), { width: 180, height: 180 });
+  assert.deepEqual(pngDimensions('icons/icon-192.png'), { width: 192, height: 192 });
+  assert.deepEqual(pngDimensions('icons/icon-512.png'), { width: 512, height: 512 });
+
+  const manifest = JSON.parse(read('manifest.webmanifest'));
+  assert.equal(manifest.name, 'dcunited games');
+  assert.equal(manifest.short_name, 'dcunited');
+  assert.equal(manifest.theme_color.toLowerCase(), '#005c55');
+  assert.equal(manifest.background_color.toLowerCase(), '#f4fbf8');
+  assert.ok(manifest.icons.some((i) => i.src === 'icons/icon-192.png' && i.sizes === '192x192'));
+  assert.ok(manifest.icons.some((i) => i.src === 'icons/icon-512.png' && i.sizes === '512x512'));
+});
+
+test('home page wires Mosaic favicon, iOS apple-touch-icon, theme-color, and web manifest', () => {
+  assert.match(home, /<link rel="icon" type="image\/svg\+xml" href="icons\/favicon\.svg">/);
+  assert.match(home, /<link rel="apple-touch-icon" sizes="180x180" href="icons\/apple-touch-icon\.png">/);
+  assert.match(home, /<link rel="manifest" href="manifest\.webmanifest">/);
+  assert.match(home, /<meta name="theme-color" content="#005c55">/);
+  assert.match(home, /<meta name="apple-mobile-web-app-title" content="dcunited">/);
+});
+
+const logicDir = path.join(gamesDir, 'logic');
+const logicPuzzles = fs.readdirSync(logicDir, { withFileTypes: true })
+  .filter((d) => d.isDirectory() && fs.existsSync(path.join(logicDir, d.name, 'index.html')))
+  .map((d) => d.name);
+
+for (const name of logicPuzzles) {
+  const html = read('games', 'logic', name, 'index.html');
+  test(`logic/${name}: links the shared apple-touch-icon and favicon`, () => {
+    assert.match(html, /<link rel="icon" type="image\/svg\+xml" href="\.\.\/\.\.\/\.\.\/icons\/favicon\.svg">/);
+    assert.match(html, /<link rel="apple-touch-icon" sizes="180x180" href="\.\.\/\.\.\/\.\.\/icons\/apple-touch-icon\.png">/);
+  });
 }
