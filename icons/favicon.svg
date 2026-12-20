@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0F766E"/>
+      <stop offset="100%" stop-color="#00443E"/>
+    </linearGradient>
+  </defs>
+  <rect width="180" height="180" rx="36" fill="url(#bg)"/>
+  <!-- 2x2 Mint Tabletop mosaic -->
+  <rect x="22" y="22" width="62" height="62" rx="14" fill="#F4FBF8"/>
+  <rect x="96" y="22" width="62" height="62" rx="14" fill="#134E4A" stroke="#5EEAD4" stroke-opacity="0.35" stroke-width="2"/>
+  <rect x="22" y="96" width="62" height="62" rx="14" fill="#134E4A" stroke="#5EEAD4" stroke-opacity="0.35" stroke-width="2"/>
+  <rect x="96" y="96" width="62" height="62" rx="14" fill="#F4FBF8"/>
+  <!-- Top-left: Snake -->
+  <rect x="33" y="54" width="16" height="16" rx="4" fill="#0F766E"/>
+  <rect x="52" y="54" width="16" height="16" rx="4" fill="#005C55"/>
+  <rect x="52" y="35" width="16" height="16" rx="4" fill="#005C55"/>
+  <circle cx="41" cy="43" r="6" fill="#E11D48"/>
+  <!-- Top-right: Play emblem -->
+  <circle cx="127" cy="53" r="19" fill="#E11D48"/>
+  <polygon points="122,43 138,53 122,63" fill="#FFFFFF"/>
+  <!-- Bottom-left: Star Battle gold star -->
+  <polygon points="53,108 58.2,120.4 71.5,121.5 61.4,130.2 64.5,143.2 53,136.2 41.5,143.2 44.6,130.2 34.5,121.5 47.8,120.4" fill="#FDE68A"/>
+  <!-- Bottom-right: Logic grid -->
+  <rect x="108" y="108" width="38" height="38" rx="6" fill="none" stroke="#161D1B" stroke-width="3.5"/>
+  <line x1="127" y1="108" x2="127" y2="146" stroke="#0F766E" stroke-width="2.5"/>
+  <line x1="108" y1="127" x2="146" y2="127" stroke="#0F766E" stroke-width="2.5"/>
+  <rect x="110" y="110" width="15" height="15" rx="2" fill="#A3FAEF"/>
+  <circle cx="136.5" cy="136.5" r="5.5" fill="#E11D48"/>
+</svg>

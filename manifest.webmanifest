@@ -1,0 +1,23 @@
+{
+  "name": "dcunited games",
+  "short_name": "dcunited",
+  "description": "Games that run in the browser. No installs, just play.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f4fbf8",
+  "theme_color": "#005c55",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
