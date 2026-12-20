@@ -95,6 +95,14 @@
     return true;
   }
 
+  // The panel/bottom action button is only shown during active play; on the
+  // start and game-over overlays the overlay's own button is the sole Play CTA.
+  function actionButtonState(phase) {
+    if (phase === 'aim') return { visible: true, disabled: false, label: 'Tap to bowl!' };
+    if (phase === 'rolling') return { visible: true, disabled: true, label: 'Rolling...' };
+    return { visible: false, disabled: true, label: '' };
+  }
+
   const HIT_REACTIONS = ['spin', 'yelp', 'fly', 'hat'];
   const YELP_WORDS = ['Yikes!', 'Oof!', 'Eep!', 'My cocoa!'];
 
@@ -474,7 +482,7 @@
     FRAMES, ARROW_COUNT, BALL_R, PIN_R, GUTTER_X, BALL_SPEED,
     CRITTER_Y, CRITTER_R, CRITTER_SPEED, DODGE_T, STEPS, BEST_KEY,
     nextRandom, layoutPins, sweep, aimFromSweep, aimZone, isPocketAim, advanceCritter,
-    hasShortcutModifier, isRestartShortcut, needsRestartConfirm,
+    hasShortcutModifier, isRestartShortcut, needsRestartConfirm, actionButtonState,
     HIT_REACTIONS, YELP_WORDS, hitReaction, yelpWord,
     simulateRoll, isSplit, scoreFrames, planCritter, createGame, roll,
     parseBest, updateBest,

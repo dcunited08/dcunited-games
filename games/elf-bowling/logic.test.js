@@ -464,3 +464,20 @@ test('hitReaction is deterministic and covers every reaction kind', () => {
   assert.ok(L.YELP_WORDS.includes(L.yelpWord(3, 2, 9)));
   assert.equal(L.yelpWord(3, 2, 9), L.yelpWord(3, 2, 9));
 });
+
+test('actionButtonState hides the secondary action button while start or game-over overlay is shown', () => {
+  assert.deepEqual(L.actionButtonState('ready'), { visible: false, disabled: true, label: '' });
+  assert.deepEqual(L.actionButtonState('over'), { visible: false, disabled: true, label: '' });
+  assert.deepEqual(L.actionButtonState('aim'), { visible: true, disabled: false, label: 'Tap to bowl!' });
+  assert.deepEqual(L.actionButtonState('rolling'), { visible: true, disabled: true, label: 'Rolling...' });
+  assert.deepEqual(L.actionButtonState('unknown'), { visible: false, disabled: true, label: '' });
+});
+
+test('index.html starts with #action hidden so only the overlay Play button is visible', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+  assert.match(html, /<button id="action"[^>]*\bhidden\b[^>]*>/);
+  assert.match(html, /#action\[hidden\]\s*\{\s*display:\s*none;\s*\}/);
+  assert.match(html, /L\.actionButtonState\(phase\)/);
+});

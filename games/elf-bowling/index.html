@@ -155,6 +155,7 @@
   }
   #start:hover, #action:hover:not(:disabled) { background: var(--accent-hover); }
   #action { width: min(100%, 480px); font-size: 17px; }
+  #action[hidden] { display: none; }
   #action:disabled { opacity: 0.65; cursor: default; }
   .help { color: var(--muted); font-size: 12.5px; margin: 0; text-align: center; max-width: 480px; }
 
@@ -207,7 +208,7 @@
   <span>Frame <b id="frame-label">1/10</b></span>
   <span>Best <b id="best">0</b></span>
 </div>
-<button id="action" type="button">Play</button>
+<button id="action" type="button" hidden>Tap to bowl!</button>
 <p class="help">Tap when the arrow is just left or right of center.</p>
 </div>
 <div class="board-area">
@@ -455,14 +456,10 @@ and bowl your best!</p>
 
   function updateHud() {
     renderScoreboard(displayedScoring, displayedFrame);
-    const labels = {
-      ready: 'Play',
-      aim: 'Tap to bowl!',
-      rolling: 'Rolling...',
-      over: 'Play again',
-    };
-    actionBtn.textContent = labels[phase] || 'Play';
-    actionBtn.disabled = phase === 'rolling';
+    const btn = L.actionButtonState(phase);
+    actionBtn.hidden = !btn.visible;
+    actionBtn.disabled = btn.disabled;
+    if (btn.label) actionBtn.textContent = btn.label;
   }
 
   function setPhase(p) {
