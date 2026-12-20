@@ -1,18 +1,36 @@
-/* Shared by the home page and every game page: the Sky color theme and the
-   "← All games" link back to the main page. */
+/* Shared by the home page and every game page: the Mint Tabletop design system
+   (see DESIGN.md) and the "← All games" link back to the main page. */
 :root {
-  --bg: #f2f8ff;
-  --bg-glow: #dcebff;
+  --bg: #f4fbf8;
+  --bg-glow: #e3f2ed;
   --panel: #ffffff;
-  --line: #d6e4f5;
-  --text: #0f2340;
-  --muted: #53698a;
-  --accent: #0369a1;
-  --accent-hover: #0284c7;
+  --surface-low: #eef5f2;
+  --surface-container: #e8efec;
+  --surface-high: #e3eae7;
+  --line: #bdc9c6;
+  --line-subtle: #d9e5e2;
+  --text: #161d1b;
+  --muted: #3e4947;
+  --accent: #005c55;
+  --accent-hover: #0f766e;
   --on-accent: #ffffff;
-  --highlight: #b45309;
-  --preview: #e8f3ff;
-  --preview-alt: #dcebff;
+  --accent-soft: #d2f3ee;
+  --highlight: #ba0035;
+  --coral: #e11d48;
+  --tertiary: #7f4025;
+  --preview: #eef5f2;
+  --preview-alt: #e3eae7;
+  --error-bg: #ffdad6;
+  --error-text: #93000a;
+  --font-display: "Alatsi", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-body: "Instrument Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "Spline Sans Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --radius-sm: 6px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-full: 9999px;
+  --ease-state: 100ms ease-out;
+  --ease-card: 180ms cubic-bezier(0.2, 0, 0, 1);
 }
 
 .game-nav {
@@ -25,12 +43,13 @@
   gap: 6px;
   min-height: 44px;
   padding: 10px 18px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: var(--accent);
   color: var(--on-accent);
-  font: 600 16px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font: 600 15px/1 var(--font-body);
   text-decoration: none;
-  box-shadow: 0 2px 8px rgba(15, 35, 64, 0.15);
+  box-shadow: 0 2px 8px rgba(0, 92, 85, 0.16);
+  transition: background-color var(--ease-state);
 }
 .back-link:hover { background: var(--accent-hover); }
-.back-link:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+.back-link:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
