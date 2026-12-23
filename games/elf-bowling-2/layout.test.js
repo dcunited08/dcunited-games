@@ -7,10 +7,15 @@ import {
   PORTRAIT_H,
   LANDSCAPE_HUD_RECTS,
   PORTRAIT_HUD_RECTS,
+  PORTRAIT_SPLIT,
   isPortraitViewport,
   getViewportLayout,
   toIcebergCoords,
+  projectZoneCamPoint,
+  projectLaunchCamPoint,
+  getAimTargetSummary,
 } from './layout.js';
+import { DECK_WIDTH, DECK_LENGTH, LAUNCH_Y, ZONE_BOUNDS } from './physics.js';
 import { createIcebergState, handleIcebergClick, isInIcebergZone } from './iceberg.js';
 
 function rectsOverlap(a, b) {
@@ -30,15 +35,21 @@ test('isPortraitViewport activates portrait mode on narrow portrait phones only'
   assert.equal(isPortraitViewport(768, 1024), false); // iPad portrait uses 4:3
 });
 
-test('portrait layout keeps minimap, ship, control pod, storm meter, and iceberg non-overlapping', () => {
+test('portrait split-screen layout partitions the 540x720 canvas cleanly with non-overlapping HUD', () => {
   const layout = getViewportLayout(true);
   assert.equal(layout.w, PORTRAIT_W);
   assert.equal(layout.h, PORTRAIT_H);
   assert.equal(layout.hud, PORTRAIT_HUD_RECTS);
+  assert.equal(layout.split, PORTRAIT_SPLIT);
 
-  // Ship bounding box in portrait (center x=270, width ~328, y: 6..158)
-  const shipBox = { x: 106, y: 6, w: 328, h: 152 };
-  // Storm meter bounding box at shown position
+  // Seamless vertical partition: top scoreboard -> zoneCam -> divider -> launchCam
+  const { scoreboardH, zoneCam, dividerY, dividerH, launchCam } = layout.split;
+  assert.equal(zoneCam.y, scoreboardH);
+  assert.equal(zoneCam.y + zoneCam.h, dividerY);
+  assert.equal(dividerY + dividerH, launchCam.y);
+  assert.equal(launchCam.y + launchCam.h, PORTRAIT_H);
+
+  // Storm meter and iceberg both live in the lower launch pane without overlapping each other or crossing the divider
   const stormR = layout.storm.r + 6;
   const stormBox = {
     x: layout.storm.cx - stormR,
@@ -46,7 +57,6 @@ test('portrait layout keeps minimap, ship, control pod, storm meter, and iceberg
     w: stormR * 2,
     h: stormR * 2,
   };
-  // Iceberg rendered bounding box from canonical (552..668, 190..326)
   const it = layout.iceberg;
   const icebergBox = {
     x: 552 * it.scale + it.tx,
@@ -55,11 +65,86 @@ test('portrait layout keeps minimap, ship, control pod, storm meter, and iceberg
     h: (326 - 190) * it.scale,
   };
 
-  assert.equal(rectsOverlap(layout.hud.minimapOuter, shipBox), false, 'minimap clears ship');
-  assert.equal(rectsOverlap(layout.hud.pod, shipBox), false, 'control pod clears ship');
-  assert.equal(rectsOverlap(layout.hud.pod, icebergBox), false, 'control pod clears iceberg');
+  assert.ok(stormBox.y >= launchCam.y, 'storm meter sits cleanly inside lower pane');
+  assert.ok(icebergBox.y >= launchCam.y, 'iceberg sits cleanly inside lower pane');
+  assert.ok(icebergBox.x + icebergBox.w <= PORTRAIT_W, 'iceberg fits inside portrait width');
   assert.equal(rectsOverlap(stormBox, icebergBox), false, 'storm meter clears iceberg');
-  assert.equal(rectsOverlap(stormBox, shipBox), false, 'storm meter clears scoreboard');
+});
+
+test('projectZoneCamPoint gives wide, tall, readable scoring zones inside the upper portrait cam', () => {
+  const { zoneCam } = PORTRAIT_SPLIT;
+  const z100L = projectZoneCamPoint(0, ZONE_BOUNDS.Z100, zoneCam);
+  const z100R = projectZoneCamPoint(DECK_WIDTH, ZONE_BOUNDS.Z100, zoneCam);
+  const z400L = projectZoneCamPoint(0, ZONE_BOUNDS.Z400, zoneCam);
+  const sternL = projectZoneCamPoint(0, DECK_LENGTH, zoneCam);
+  const sternR = projectZoneCamPoint(DECK_WIDTH, DECK_LENGTH, zoneCam);
+
+  // Stern is above Z400 which is above Z100
+  assert.ok(sternL.screenY < z400L.screenY && z400L.screenY < z100L.screenY);
+  // Scoring area (100..400) is genuinely tall and clear (>= 160px) and 400 edge is legible (>= 14px)
+  assert.ok(z100L.screenY - sternL.screenY >= 160, 'total scoring zone height >= 160px');
+  assert.ok(z400L.screenY - sternL.screenY >= 14, '400 teeter band height >= 14px');
+  // Wide deck with side-fall ocean margins inside 540px width
+  assert.ok(sternR.screenX - sternL.screenX >= 340, 'stern width >= 340px');
+  assert.ok(z100L.screenX > 10 && z100R.screenX < PORTRAIT_W - 10, 'deck stays inside portrait width');
+  assert.ok(sternL.screenY > zoneCam.y + 18, 'leaves room above stern for ocean & sharks');
+});
+
+test('projectLaunchCamPoint keeps the lower launch deck centered without clipping rails', () => {
+  const { launchCam } = PORTRAIT_SPLIT;
+  const nearL = projectLaunchCamPoint(0, 0, 0, launchCam);
+  const nearR = projectLaunchCamPoint(DECK_WIDTH, 0, 0, launchCam);
+  const launchCenter = projectLaunchCamPoint(DECK_WIDTH / 2, LAUNCH_Y, 0, launchCam);
+  const farCenter = projectLaunchCamPoint(DECK_WIDTH / 2, DECK_LENGTH, 0, launchCam);
+
+  assert.ok(nearL.screenX >= 12 && nearR.screenX <= PORTRAIT_W - 12, 'near deck edges stay inside 540px width');
+  assert.ok(farCenter.screenY >= launchCam.y + 40 && farCenter.screenY < launchCenter.screenY);
+  assert.ok(launchCenter.screenY > launchCam.y + 180 && launchCenter.screenY < PORTRAIT_H - 40);
+});
+
+test('getAimTargetSummary formats live target readouts for every zone and multiplier', () => {
+  assert.deepEqual(getAimTargetSummary(600, 1), {
+    label: 'SHORT (0 PTS)',
+    points: 0,
+    overStern: false,
+    isTeeter: false,
+  });
+  assert.deepEqual(getAimTargetSummary(800, 1), {
+    label: '100 PTS',
+    points: 100,
+    overStern: false,
+    isTeeter: false,
+  });
+  assert.deepEqual(getAimTargetSummary(980, 1), {
+    label: '200 PTS',
+    points: 200,
+    overStern: false,
+    isTeeter: false,
+  });
+  assert.deepEqual(getAimTargetSummary(1100, 2), {
+    label: '2X · 600 PTS',
+    points: 600,
+    overStern: false,
+    isTeeter: false,
+  });
+  assert.deepEqual(getAimTargetSummary(1180, 1), {
+    label: '400 TEETER!',
+    points: 400,
+    overStern: false,
+    isTeeter: true,
+  });
+  assert.deepEqual(getAimTargetSummary(1180, 3), {
+    label: '3X · 1200 TEETER!',
+    points: 1200,
+    overStern: false,
+    isTeeter: true,
+  });
+  assert.deepEqual(getAimTargetSummary(1230, 1), {
+    label: 'OVERBOARD!',
+    points: 0,
+    overStern: true,
+    isTeeter: false,
+  });
 });
 
 test('toIcebergCoords maps portrait and landscape clicks onto canonical iceberg hitboxes accurately', () => {
@@ -67,6 +152,7 @@ test('toIcebergCoords maps portrait and landscape clicks onto canonical iceberg 
   assert.equal(land.w, LANDSCAPE_W);
   assert.equal(land.h, LANDSCAPE_H);
   assert.equal(land.hud, LANDSCAPE_HUD_RECTS);
+  assert.equal(land.split, null);
   assert.deepEqual(toIcebergCoords(618, 266, land), { x: 618, y: 266 });
 
   const port = getViewportLayout(true);

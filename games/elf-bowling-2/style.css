@@ -373,7 +373,7 @@ button:active:not(:disabled) {
     border-radius: 14px;
     font-size: 17px;
     font-weight: 700;
-    box-shadow: 0 4px 14px rgba(3, 105, 161, 0.28);
+    box-shadow: 0 4px 14px rgba(0, 92, 85, 0.28);
   }
   .overlay {
     padding: 16px 14px;

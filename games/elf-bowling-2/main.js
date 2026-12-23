@@ -50,6 +50,7 @@ const btn2p = document.getElementById('btn-2p');
 const btnRules = document.getElementById('btn-rules');
 const btnRulesTop = document.getElementById('rules-top');
 const btnCloseRules = document.getElementById('btn-close-rules');
+const btnQuitRules = document.getElementById('btn-quit-rules');
 const btnHeads = document.getElementById('btn-heads');
 const btnTails = document.getElementById('btn-tails');
 const btnCoinPlay = document.getElementById('btn-coin-play');
@@ -116,7 +117,7 @@ function persistPrefs() {
 }
 
 function hitTestRect(x, y, rect) {
-  return x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
+  return Boolean(rect) && x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
 }
 
 function getCanvasCoords(ev) {
@@ -142,6 +143,7 @@ function syncUI() {
 
   titleOverlay.hidden = !onTitle;
   gameOverBar.hidden = !onGameOver;
+  if (btnQuitRules) btnQuitRules.hidden = onTitle;
 
   coinTossBar.hidden = !onCoinToss || match.coinToss.phase === 'animating';
   coinTossChoose.hidden = !(onCoinToss && match.coinToss.phase === 'choose');
@@ -459,6 +461,9 @@ if (btnRulesTop) {
 btnCloseRules.addEventListener('click', () => {
   rulesOverlay.hidden = true;
 });
+if (btnQuitRules) {
+  btnQuitRules.addEventListener('click', returnToTitle);
+}
 btnHeads.addEventListener('click', () => {
   sound.unlock();
   sound.playCoinToss();

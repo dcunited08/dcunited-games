@@ -35,6 +35,9 @@ import {
   LANDSCAPE_HUD_RECTS,
   getViewportLayout,
   toIcebergCoords as mapToIcebergCoords,
+  projectZoneCamPoint,
+  projectLaunchCamPoint,
+  getAimTargetSummary,
 } from './layout.js';
 
 export { projectDeckPoint, projectMinimapPoint };
@@ -140,8 +143,15 @@ export class Renderer {
     return mapToIcebergCoords(canvasX, canvasY, this.layout);
   }
 
+  project(x, y, camY) {
+    if (this.layout.split) {
+      return projectLaunchCamPoint(x, y, camY, this.layout.split.launchCam);
+    }
+    return projectDeckPoint(x, y, camY, this.w, this.h);
+  }
+
   spawnCollisionStars(x, y, camY) {
-    const p = projectDeckPoint(x, y, camY, this.w, this.h);
+    const p = this.project(x, y, camY);
     for (let i = 0; i < 6; i++) {
       const angle = (Math.PI * 2 * i) / 6 + Math.random() * 0.4;
       const speed = 45 + Math.random() * 75;
@@ -159,7 +169,7 @@ export class Renderer {
   }
 
   spawnSplash(x, y, camY) {
-    const p = projectDeckPoint(x, y, camY, this.w, this.h);
+    const p = this.project(x, y, camY);
     for (let i = 0; i < 10; i++) {
       const angle = -Math.PI * (0.15 + Math.random() * 0.7);
       const speed = 70 + Math.random() * 110;
@@ -214,6 +224,12 @@ export class Renderer {
       return;
     }
 
+    if (this.layout.split) {
+      this.renderPortraitSplitScreen(ctx, match, timeSec, iceberg);
+      ctx.restore();
+      return;
+    }
+
     this.drawSkyAndOcean(ctx, match.round, timeSec);
     this.drawIceberg(ctx, timeSec, iceberg);
     this.drawSternSharks(ctx, match, timeSec);
@@ -237,6 +253,47 @@ export class Renderer {
     this.drawBannersAndPrompts(ctx, match, timeSec);
 
     ctx.restore();
+  }
+
+  renderPortraitSplitScreen(ctx, match, timeSec, iceberg) {
+    const { launchCam } = this.layout.split;
+
+    // 1. Lower pane: Launch Deck, Santa/Dingle, Storm Meter, and Iceberg mini-game
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(launchCam.x, launchCam.y, launchCam.w, launchCam.h);
+    ctx.clip();
+
+    this.drawSkyAndOcean(ctx, match.round, timeSec, {
+      topY: launchCam.y,
+      bottomY: launchCam.y + launchCam.h,
+      horizonY: launchCam.y + 84,
+    });
+    this.drawIceberg(ctx, timeSec, iceberg);
+    this.drawSternSharks(ctx, match, timeSec);
+    this.drawPerspectiveDeck(ctx, match, timeSec);
+
+    if (match.state === STATES.PLAYER_AIM_AND_LAUNCH && match.aimStep !== AIM_STEPS.GRAB) {
+      this.drawAimingGrid(ctx, match);
+    }
+
+    this.drawElves(ctx, match, timeSec);
+    this.drawInterruptionOverlay(ctx, match);
+    this.drawForegroundDecor(ctx, match);
+    this.drawParticles(ctx);
+    this.drawSpeechBubble(ctx, match, timeSec);
+    this.drawStormMeter(ctx, match);
+    this.drawBannersAndPrompts(ctx, match, timeSec);
+    ctx.restore();
+
+    // 2. Upper pane: Zoomed-in Scoring Zone Cam (100-400 + live aim/target bullseye)
+    this.drawPortraitZoneCam(ctx, match, timeSec);
+
+    // 3. Nautical split divider rail
+    this.drawPortraitDivider(ctx);
+
+    // 4. Compact top Cruise Scoreboard bar
+    this.drawPortraitScoreboard(ctx, match);
   }
 
   drawGameOverScene(ctx, match, timeSec) {
@@ -631,41 +688,49 @@ export class Renderer {
     ctx.restore();
   }
 
-  drawSkyAndOcean(ctx, round, timeSec) {
+  drawSkyAndOcean(ctx, round, timeSec, bounds = null) {
     const W = this.w;
-    const H = this.h;
-    const horizonY = H * 0.50;
+    const topY = bounds ? bounds.topY : 0;
+    const bottomY = bounds ? bounds.bottomY : this.h;
+    const horizonY = bounds ? bounds.horizonY : this.h * 0.50;
     const isStorm = round >= 3;
 
     // Sky gradient
-    const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
+    const skyGrad = ctx.createLinearGradient(0, topY, 0, horizonY);
     skyGrad.addColorStop(0, isStorm ? PALETTE.skyStormTop : PALETTE.skyTop);
     skyGrad.addColorStop(1, isStorm ? PALETTE.skyStormBottom : PALETTE.skyBottom);
     ctx.fillStyle = skyGrad;
-    ctx.fillRect(0, 0, W, horizonY);
+    ctx.fillRect(0, topY, W, horizonY - topY);
 
     // Drifting cartoon clouds
-    const cloudConfigs = [
-      { baseX: 165, y: 120, s: 1.0, speed: 6 },
-      { baseX: 440, y: 185, s: 0.85, speed: 4.5 },
-      { baseX: 290, y: 245, s: 0.7, speed: 8 },
-    ];
+    const skyH = horizonY - topY;
+    const cloudConfigs = bounds
+      ? [
+          { baseX: 160, y: topY + skyH * 0.42, s: 0.62, speed: 6 },
+          { baseX: 370, y: topY + skyH * 0.65, s: 0.55, speed: 4.5 },
+        ]
+      : [
+          { baseX: 165, y: 120, s: 1.0, speed: 6 },
+          { baseX: 440, y: 185, s: 0.85, speed: 4.5 },
+          { baseX: 290, y: 245, s: 0.7, speed: 8 },
+        ];
     for (const c of cloudConfigs) {
       const cx = ((c.baseX + timeSec * c.speed) % (W + 160)) - 80;
       this.drawCloud(ctx, cx, c.y, c.s, isStorm);
     }
 
     // Iconic royal purple ocean
-    const seaGrad = ctx.createLinearGradient(0, horizonY, 0, H);
+    const seaGrad = ctx.createLinearGradient(0, horizonY, 0, bottomY);
     seaGrad.addColorStop(0, PALETTE.oceanTop);
     seaGrad.addColorStop(1, PALETTE.oceanDeep);
     ctx.fillStyle = seaGrad;
-    ctx.fillRect(0, horizonY, W, H - horizonY);
+    ctx.fillRect(0, horizonY, W, bottomY - horizonY);
 
     // Subtle animated wave crests
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
     ctx.lineWidth = 2;
-    for (let row = 0; row < 6; row++) {
+    const rows = bounds ? 5 : 6;
+    for (let row = 0; row < rows; row++) {
       const wy = horizonY + 26 + row * 56;
       const offset = Math.sin(timeSec * 1.4 + row * 1.7) * 18;
       ctx.beginPath();
@@ -878,8 +943,8 @@ export class Renderer {
   }
 
   drawSternSharks(ctx, match, timeSec) {
-    const leftStern = projectDeckPoint(45, DECK_LENGTH + 30, match.camY, this.w, this.h);
-    const rightStern = projectDeckPoint(255, DECK_LENGTH + 30, match.camY, this.w, this.h);
+    const leftStern = this.project(45, DECK_LENGTH + 30, match.camY);
+    const rightStern = this.project(255, DECK_LENGTH + 30, match.camY);
 
     // Two lurking gray shark fins/heads behind the 400 stern edge
     const sharks = [
@@ -919,10 +984,10 @@ export class Renderer {
     const nearY = camY - 115;
     const farY = DECK_LENGTH;
 
-    const pNL = projectDeckPoint(0, nearY, camY, this.w, this.h);
-    const pNR = projectDeckPoint(DECK_WIDTH, nearY, camY, this.w, this.h);
-    const pFL = projectDeckPoint(0, farY, camY, this.w, this.h);
-    const pFR = projectDeckPoint(DECK_WIDTH, farY, camY, this.w, this.h);
+    const pNL = this.project(0, nearY, camY);
+    const pNR = this.project(DECK_WIDTH, nearY, camY);
+    const pFL = this.project(0, farY, camY);
+    const pFR = this.project(DECK_WIDTH, farY, camY);
 
     // Deck wooden side lip (thickness under stern)
     ctx.fillStyle = '#7E6542';
@@ -956,8 +1021,8 @@ export class Renderer {
     ctx.strokeStyle = 'rgba(105, 80, 46, 0.28)';
     ctx.lineWidth = 1.5;
     for (let px = 30; px < DECK_WIDTH; px += 30) {
-      const a = projectDeckPoint(px, nearY, camY, this.w, this.h);
-      const b = projectDeckPoint(px, farY, camY, this.w, this.h);
+      const a = this.project(px, nearY, camY);
+      const b = this.project(px, farY, camY);
       ctx.beginPath();
       ctx.moveTo(a.screenX, a.screenY);
       ctx.lineTo(b.screenX, b.screenY);
@@ -972,10 +1037,10 @@ export class Renderer {
       { y0: ZONE_BOUNDS.Z400, y1: ZONE_BOUNDS.STERN, color: 'rgba(232,74,39,0.22)', label: '400' },
     ];
     for (const band of zoneBands) {
-      const bl0 = projectDeckPoint(0, band.y0, camY, this.w, this.h);
-      const br0 = projectDeckPoint(DECK_WIDTH, band.y0, camY, this.w, this.h);
-      const bl1 = projectDeckPoint(0, band.y1, camY, this.w, this.h);
-      const br1 = projectDeckPoint(DECK_WIDTH, band.y1, camY, this.w, this.h);
+      const bl0 = this.project(0, band.y0, camY);
+      const br0 = this.project(DECK_WIDTH, band.y0, camY);
+      const bl1 = this.project(0, band.y1, camY);
+      const br1 = this.project(DECK_WIDTH, band.y1, camY);
 
       ctx.fillStyle = band.color;
       ctx.beginPath();
@@ -997,7 +1062,7 @@ export class Renderer {
       // Painted zone score number centered in zone, sized to band height so labels never overlap
       const bandHeight = Math.abs(bl0.screenY - bl1.screenY);
       if (bandHeight >= 7) {
-        const mid = projectDeckPoint(DECK_WIDTH * 0.5, (band.y0 + band.y1) * 0.5, camY, this.w, this.h);
+        const mid = this.project(DECK_WIDTH * 0.5, (band.y0 + band.y1) * 0.5, camY);
         const fontSize = clamp(Math.floor(bandHeight * 0.78), 8, 34);
         ctx.fillStyle = 'rgba(255, 255, 255, 0.90)';
         ctx.font = `900 ${fontSize}px system-ui, sans-serif`;
@@ -1009,7 +1074,7 @@ export class Renderer {
 
     // Launch circle & floor hatch at y = LAUNCH_Y (30)
     if (camY < 180) {
-      const lc = projectDeckPoint(150, 30, camY, this.w, this.h);
+      const lc = this.project(150, 30, camY);
       const rx = 64 * lc.scale;
       const ry = 22 * lc.scale;
 
@@ -1072,7 +1137,7 @@ export class Renderer {
       // Rail posts
       for (const py of posts) {
         if (py < nearY - 20 || py > railEnd) continue;
-        const base = projectDeckPoint(sideX + sign * 4, py, camY, this.w, this.h);
+        const base = this.project(sideX + sign * 4, py, camY);
         const postH = 26 * base.scale;
         ctx.strokeStyle = PALETTE.outline;
         ctx.lineWidth = Math.max(2, 4 * base.scale);
@@ -1090,8 +1155,8 @@ export class Renderer {
       }
 
       // Top & mid rail bars
-      const pN = projectDeckPoint(sideX + sign * 4, nearY, camY, this.w, this.h);
-      const pF = projectDeckPoint(sideX + sign * 4, railEnd, camY, this.w, this.h);
+      const pN = this.project(sideX + sign * 4, nearY, camY);
+      const pF = this.project(sideX + sign * 4, railEnd, camY);
       for (const hMult of [26, 14]) {
         ctx.strokeStyle = PALETTE.outline;
         ctx.lineWidth = 4;
@@ -1124,8 +1189,8 @@ export class Renderer {
 
     for (let c = 0; c <= cols; c++) {
       const gx = (c / cols) * DECK_WIDTH;
-      const a = projectDeckPoint(gx, yStart, camY, this.w, this.h);
-      const b = projectDeckPoint(gx, yEnd, camY, this.w, this.h);
+      const a = this.project(gx, yStart, camY);
+      const b = this.project(gx, yEnd, camY);
       ctx.beginPath();
       ctx.moveTo(a.screenX, a.screenY);
       ctx.lineTo(b.screenX, b.screenY);
@@ -1134,8 +1199,8 @@ export class Renderer {
 
     for (let r = 0; r <= rows; r++) {
       const gy = yStart + (r / rows) * (yEnd - yStart);
-      const a = projectDeckPoint(0, gy, camY, this.w, this.h);
-      const b = projectDeckPoint(DECK_WIDTH, gy, camY, this.w, this.h);
+      const a = this.project(0, gy, camY);
+      const b = this.project(DECK_WIDTH, gy, camY);
       ctx.beginPath();
       ctx.moveTo(a.screenX, a.screenY);
       ctx.lineTo(b.screenX, b.screenY);
@@ -1153,10 +1218,10 @@ export class Renderer {
 
     const xStart = rayXAt(yStart);
     const xEnd = rayXAt(yEnd);
-    const pBL = projectDeckPoint(clamp(xStart - halfCorridor, 0, DECK_WIDTH), yStart, camY, this.w, this.h);
-    const pBR = projectDeckPoint(clamp(xStart + halfCorridor, 0, DECK_WIDTH), yStart, camY, this.w, this.h);
-    const pTL = projectDeckPoint(clamp(xEnd - halfCorridor, 0, DECK_WIDTH), yEnd, camY, this.w, this.h);
-    const pTR = projectDeckPoint(clamp(xEnd + halfCorridor, 0, DECK_WIDTH), yEnd, camY, this.w, this.h);
+    const pBL = this.project(clamp(xStart - halfCorridor, 0, DECK_WIDTH), yStart, camY);
+    const pBR = this.project(clamp(xStart + halfCorridor, 0, DECK_WIDTH), yStart, camY);
+    const pTL = this.project(clamp(xEnd - halfCorridor, 0, DECK_WIDTH), yEnd, camY);
+    const pTR = this.project(clamp(xEnd + halfCorridor, 0, DECK_WIDTH), yEnd, camY);
 
     ctx.fillStyle = match.aimStep === AIM_STEPS.AIM ? PALETTE.aimHighlight : 'rgba(255, 230, 0, 0.22)';
     ctx.beginPath();
@@ -1168,8 +1233,8 @@ export class Renderer {
     ctx.fill();
 
     // Crisp center launch vector line
-    const pOrigin = projectDeckPoint(xStart, yStart, camY, this.w, this.h);
-    const pTip = projectDeckPoint(xEnd, yEnd, camY, this.w, this.h);
+    const pOrigin = this.project(xStart, yStart, camY);
+    const pTip = this.project(xEnd, yEnd, camY);
     ctx.strokeStyle = match.aimStep === AIM_STEPS.AIM ? 'rgba(26, 26, 26, 0.72)' : 'rgba(26, 26, 26, 0.35)';
     ctx.lineWidth = 2;
     ctx.setLineDash([6, 4]);
@@ -1186,8 +1251,8 @@ export class Renderer {
       const fillY = Math.min(yEnd, predictedY);
       const overStern = predictedY > yEnd;
       const fillX = rayXAt(fillY);
-      const pPL = projectDeckPoint(clamp(fillX - halfCorridor, 0, DECK_WIDTH), fillY, camY, this.w, this.h);
-      const pPR = projectDeckPoint(clamp(fillX + halfCorridor, 0, DECK_WIDTH), fillY, camY, this.w, this.h);
+      const pPL = this.project(clamp(fillX - halfCorridor, 0, DECK_WIDTH), fillY, camY);
+      const pPR = this.project(clamp(fillX + halfCorridor, 0, DECK_WIDTH), fillY, camY);
 
       const pwrGrad = ctx.createLinearGradient(0, pBL.screenY, 0, pTL.screenY);
       pwrGrad.addColorStop(0, 'rgba(56, 224, 92, 0.78)');
@@ -1207,7 +1272,7 @@ export class Renderer {
       ctx.stroke();
 
       // Target landing ring along the ray (turns bright red if shot would fly off the stern)
-      const pLand = projectDeckPoint(fillX, fillY, camY, this.w, this.h);
+      const pLand = this.project(fillX, fillY, camY);
       ctx.fillStyle = overStern ? 'rgba(255, 42, 42, 0.85)' : 'rgba(255, 255, 255, 0.92)';
       ctx.strokeStyle = '#1A1A1A';
       ctx.lineWidth = 2;
@@ -1258,7 +1323,7 @@ export class Renderer {
   }
 
   drawElevatorElf(ctx, elf, match, timeSec) {
-    const p = projectDeckPoint(elf.x, elf.y, match.camY, this.w, this.h);
+    const p = this.project(elf.x, elf.y, match.camY);
     const s = p.scale;
     const intr = match.activeInterruption;
 
@@ -1326,7 +1391,7 @@ export class Renderer {
 
   drawSideFallElf(ctx, elf, camY) {
     const t = clamp(elf.animTimer / SIDE_FALL_DURATION, 0, 1);
-    const p = projectDeckPoint(elf.x, elf.y, camY, this.w, this.h);
+    const p = this.project(elf.x, elf.y, camY);
     const arcY = -Math.sin(t * Math.PI) * 55 * p.scale + t * t * 140 * p.scale;
     ctx.save();
     ctx.translate(p.screenX, p.screenY + arcY);
@@ -1337,7 +1402,7 @@ export class Renderer {
 
   drawSharkAttack(ctx, elf, camY) {
     const t = clamp(elf.animTimer / SHARK_OUT_DURATION, 0, 1);
-    const p = projectDeckPoint(clamp(elf.x, 20, DECK_WIDTH - 20), DECK_LENGTH, camY, this.w, this.h);
+    const p = this.project(clamp(elf.x, 20, DECK_WIDTH - 20), DECK_LENGTH, camY);
     const s = Math.max(0.45, p.scale);
 
     // Elf tumbles over stern in first 45% of animation
@@ -1407,7 +1472,7 @@ export class Renderer {
   }
 
   drawDeckElf(ctx, elf, camY, timeSec, stretch, showScorePlacard, activeGag = null) {
-    const p = projectDeckPoint(elf.x, elf.y, camY, this.w, this.h);
+    const p = this.project(elf.x, elf.y, camY);
     const s = p.scale;
 
     // Ground shadow
@@ -1802,7 +1867,7 @@ export class Renderer {
     const intr = match.activeInterruption;
     if (!intr || intr.id !== 'falling_moai') return;
 
-    const p = projectDeckPoint(150, 30, match.camY, this.w, this.h);
+    const p = this.project(150, 30, match.camY);
     const t = intr.timer;
 
     // 0..0.4s: drops vertically from top of screen; 0.4..1.2s: sits on elf ("Hi there.");
@@ -1888,7 +1953,7 @@ export class Renderer {
     const elf = match.elves.find((e) => e.id === bubble.elfId && e.status !== 'removed');
     if (!elf) return;
 
-    const p = projectDeckPoint(elf.x, elf.y, match.camY, this.w, this.h);
+    const p = this.project(elf.x, elf.y, match.camY);
     const marginX = this.isPortrait ? 132 : 155;
     let bx = clamp(p.screenX, marginX, this.w - marginX);
     let by = clamp(p.screenY - 108 * Math.max(0.72, p.scale), 185, this.h - 120);
@@ -2632,5 +2697,448 @@ export class Renderer {
       ctx.fillText(match.statusMessage, cx, pillY + 16, sw - 20);
       ctx.restore();
     }
+  }
+
+  drawPortraitZoneCam(ctx, match, timeSec) {
+    const { zoneCam } = this.layout.split;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(zoneCam.x, zoneCam.y, zoneCam.w, zoneCam.h);
+    ctx.clip();
+
+    // 1. Royal purple ocean backdrop
+    const seaGrad = ctx.createLinearGradient(0, zoneCam.y, 0, zoneCam.y + zoneCam.h);
+    seaGrad.addColorStop(0, PALETTE.oceanDeep);
+    seaGrad.addColorStop(1, PALETTE.oceanTop);
+    ctx.fillStyle = seaGrad;
+    ctx.fillRect(zoneCam.x, zoneCam.y, zoneCam.w, zoneCam.h);
+
+    // Subtle ocean wave ripples
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.lineWidth = 2;
+    for (let row = 0; row < 5; row++) {
+      const wy = zoneCam.y + 18 + row * 54;
+      const offset = Math.sin(timeSec * 1.5 + row * 1.9) * 16;
+      ctx.beginPath();
+      for (let wx = 20; wx < zoneCam.w; wx += 130) {
+        ctx.moveTo(wx + offset, wy);
+        ctx.quadraticCurveTo(wx + 20 + offset, wy - 4, wx + 40 + offset, wy);
+      }
+      ctx.stroke();
+    }
+
+    // Circling shark fins patrolling behind the stern 400 drop-off
+    const finY = zoneCam.y + 20;
+    for (const [baseX, dir, speed] of [[170, 1, 28], [370, -1, 22]]) {
+      const fx = 110 + ((baseX + dir * timeSec * speed + 640) % 320);
+      ctx.save();
+      ctx.translate(fx, finY + Math.sin(timeSec * 3 + baseX) * 2.5);
+      ctx.scale(dir, 1);
+      ctx.fillStyle = PALETTE.sharkGray;
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-10, 4);
+      ctx.quadraticCurveTo(-2, -13, 8, -9);
+      ctx.quadraticCurveTo(4, -1, 10, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 2. Zoomed-in wooden scoring deck (y = 640..1200)
+    const yStart = 640;
+    const pBL = projectZoneCamPoint(0, yStart, zoneCam);
+    const pBR = projectZoneCamPoint(DECK_WIDTH, yStart, zoneCam);
+    const pTL = projectZoneCamPoint(0, DECK_LENGTH, zoneCam);
+    const pTR = projectZoneCamPoint(DECK_WIDTH, DECK_LENGTH, zoneCam);
+
+    // Stern wooden edge lip
+    ctx.fillStyle = '#7E6542';
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(pTL.screenX, pTL.screenY);
+    ctx.lineTo(pTR.screenX, pTR.screenY);
+    ctx.lineTo(pTR.screenX, pTR.screenY - 7);
+    ctx.lineTo(pTL.screenX, pTL.screenY - 7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Warm wooden deck trapezoid
+    const deckGrad = ctx.createLinearGradient(0, pTL.screenY, 0, pBL.screenY);
+    deckGrad.addColorStop(0, PALETTE.deckMid);
+    deckGrad.addColorStop(1, PALETTE.deckLight);
+    ctx.fillStyle = deckGrad;
+    ctx.beginPath();
+    ctx.moveTo(pTL.screenX, pTL.screenY);
+    ctx.lineTo(pTR.screenX, pTR.screenY);
+    ctx.lineTo(pBR.screenX, pBR.screenY);
+    ctx.lineTo(pBL.screenX, pBL.screenY);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.save();
+    ctx.clip();
+
+    // Longitudinal deck planks
+    ctx.strokeStyle = 'rgba(105, 80, 46, 0.28)';
+    ctx.lineWidth = 1.5;
+    for (let px = 30; px < DECK_WIDTH; px += 30) {
+      const a = projectZoneCamPoint(px, yStart, zoneCam);
+      const b = projectZoneCamPoint(px, DECK_LENGTH, zoneCam);
+      ctx.beginPath();
+      ctx.moveTo(a.screenX, a.screenY);
+      ctx.lineTo(b.screenX, b.screenY);
+      ctx.stroke();
+    }
+
+    // High-contrast 100 / 200 / 300 / 400 scoring bands
+    const zoneBands = [
+      { y0: ZONE_BOUNDS.Z100, y1: ZONE_BOUNDS.Z200, color: 'rgba(255,255,255,0.10)', label: '100' },
+      { y0: ZONE_BOUNDS.Z200, y1: ZONE_BOUNDS.Z300, color: 'rgba(255,230,0,0.13)', label: '200' },
+      { y0: ZONE_BOUNDS.Z300, y1: ZONE_BOUNDS.Z400, color: 'rgba(255,140,0,0.18)', label: '300' },
+      { y0: ZONE_BOUNDS.Z400, y1: ZONE_BOUNDS.STERN, color: 'rgba(232,74,39,0.34)', label: '400' },
+    ];
+
+    for (const band of zoneBands) {
+      const bl0 = projectZoneCamPoint(0, band.y0, zoneCam);
+      const br0 = projectZoneCamPoint(DECK_WIDTH, band.y0, zoneCam);
+      const bl1 = projectZoneCamPoint(0, band.y1, zoneCam);
+      const br1 = projectZoneCamPoint(DECK_WIDTH, band.y1, zoneCam);
+
+      ctx.fillStyle = band.color;
+      ctx.beginPath();
+      ctx.moveTo(bl0.screenX, bl0.screenY);
+      ctx.lineTo(br0.screenX, br0.screenY);
+      ctx.lineTo(br1.screenX, br1.screenY);
+      ctx.lineTo(bl1.screenX, bl1.screenY);
+      ctx.closePath();
+      ctx.fill();
+
+      // Bold white painted score line
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = band.label === '400' ? 3 : 2.5;
+      ctx.beginPath();
+      ctx.moveTo(bl0.screenX, bl0.screenY);
+      ctx.lineTo(br0.screenX, br0.screenY);
+      ctx.stroke();
+
+      // Clear zone labels in center + subtle left margin tag so elves never obscure the band value
+      const bandH = Math.abs(bl0.screenY - bl1.screenY);
+      const midY = (band.y0 + band.y1) * 0.5;
+      const mid = projectZoneCamPoint(DECK_WIDTH * 0.5, midY, zoneCam);
+      const side = projectZoneCamPoint(24, midY, zoneCam);
+      const centerSize = clamp(Math.floor(bandH * 0.62), 11, 26);
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `900 ${centerSize}px system-ui, sans-serif`;
+      ctx.fillStyle = band.label === '400' ? '#FFFDF5' : 'rgba(255, 255, 255, 0.88)';
+      ctx.fillText(band.label, mid.screenX, mid.screenY);
+
+      ctx.font = '800 10.5px system-ui, sans-serif';
+      ctx.fillStyle = 'rgba(26, 26, 26, 0.55)';
+      ctx.fillText(band.label, side.screenX, side.screenY);
+    }
+
+    // 3. Live aiming corridor & power target bullseye inside the Scoring Zone Cam
+    let targetSummary = null;
+    if (match.state === STATES.PLAYER_AIM_AND_LAUNCH && match.aimStep !== AIM_STEPS.GRAB) {
+      const aimVal =
+        match.aimStep === AIM_STEPS.AIM
+          ? computeOscillation(match.aimPhase) * 2 - 1
+          : match.lockedAim;
+      const slope = (aimVal * 135) / 970;
+      const rayXAt = (y) => clamp(LAUNCH_X + slope * (y - LAUNCH_Y), 0, DECK_WIDTH);
+      const halfCorridor = 16;
+
+      const x0 = rayXAt(yStart);
+      const x1 = rayXAt(DECK_LENGTH);
+      const cBL = projectZoneCamPoint(clamp(x0 - halfCorridor, 0, DECK_WIDTH), yStart, zoneCam);
+      const cBR = projectZoneCamPoint(clamp(x0 + halfCorridor, 0, DECK_WIDTH), yStart, zoneCam);
+      const cTL = projectZoneCamPoint(clamp(x1 - halfCorridor, 0, DECK_WIDTH), DECK_LENGTH, zoneCam);
+      const cTR = projectZoneCamPoint(clamp(x1 + halfCorridor, 0, DECK_WIDTH), DECK_LENGTH, zoneCam);
+
+      ctx.fillStyle = match.aimStep === AIM_STEPS.AIM ? 'rgba(255, 230, 0, 0.42)' : 'rgba(255, 230, 0, 0.22)';
+      ctx.beginPath();
+      ctx.moveTo(cBL.screenX, cBL.screenY);
+      ctx.lineTo(cBR.screenX, cBR.screenY);
+      ctx.lineTo(cTR.screenX, cTR.screenY);
+      ctx.lineTo(cTL.screenX, cTL.screenY);
+      ctx.closePath();
+      ctx.fill();
+
+      const pOrig = projectZoneCamPoint(x0, yStart, zoneCam);
+      const pTip = projectZoneCamPoint(x1, DECK_LENGTH, zoneCam);
+      ctx.strokeStyle = match.aimStep === AIM_STEPS.AIM ? 'rgba(26, 26, 26, 0.78)' : 'rgba(26, 26, 26, 0.38)';
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.moveTo(pOrig.screenX, pOrig.screenY);
+      ctx.lineTo(pTip.screenX, pTip.screenY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      if (match.aimStep === AIM_STEPS.POWER) {
+        const powerVal = computeOscillation(match.powerPhase);
+        const predictedY = predictStoppingY(powerVal);
+        const activeElf = match.elves.find((e) => e.id === match.activeElfId);
+        targetSummary = getAimTargetSummary(predictedY, activeElf ? activeElf.multiplier : 1);
+
+        const fillY = clamp(predictedY, yStart, DECK_LENGTH);
+        const fillX = rayXAt(fillY);
+        if (predictedY > yStart) {
+          const pPL = projectZoneCamPoint(clamp(fillX - halfCorridor, 0, DECK_WIDTH), fillY, zoneCam);
+          const pPR = projectZoneCamPoint(clamp(fillX + halfCorridor, 0, DECK_WIDTH), fillY, zoneCam);
+          const pwrGrad = ctx.createLinearGradient(0, cBL.screenY, 0, cTL.screenY);
+          pwrGrad.addColorStop(0, 'rgba(56, 224, 92, 0.76)');
+          pwrGrad.addColorStop(0.65, 'rgba(255, 230, 0, 0.84)');
+          pwrGrad.addColorStop(1, 'rgba(232, 45, 24, 0.90)');
+
+          ctx.fillStyle = pwrGrad;
+          ctx.beginPath();
+          ctx.moveTo(cBL.screenX, cBL.screenY);
+          ctx.lineTo(cBR.screenX, cBR.screenY);
+          ctx.lineTo(pPR.screenX, pPR.screenY);
+          ctx.lineTo(pPL.screenX, pPL.screenY);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = targetSummary.overStern ? '#FF2A2A' : '#1A1A1A';
+          ctx.lineWidth = 2.2;
+          ctx.stroke();
+        }
+
+        // High-contrast target bullseye along the aim corridor
+        const ringY = clamp(predictedY, yStart + 6, DECK_LENGTH + 18);
+        const ringX = rayXAt(Math.min(ringY, DECK_LENGTH));
+        const pLand = projectZoneCamPoint(ringX, ringY, zoneCam);
+        ctx.fillStyle = targetSummary.overStern ? 'rgba(255, 42, 42, 0.88)' : 'rgba(255, 255, 255, 0.95)';
+        ctx.strokeStyle = '#1A1A1A';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.ellipse(pLand.screenX, pLand.screenY, 19, 8.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = targetSummary.overStern ? '#FFFFFF' : '#E11D48';
+        ctx.beginPath();
+        ctx.arc(pLand.screenX, pLand.screenY, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+
+    // Crisp outer deck border
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(pTL.screenX, pTL.screenY);
+    ctx.lineTo(pTR.screenX, pTR.screenY);
+    ctx.lineTo(pBR.screenX, pBR.screenY);
+    ctx.lineTo(pBL.screenX, pBL.screenY);
+    ctx.closePath();
+    ctx.stroke();
+
+    // 4. Zoomed-in Elves inside the Scoring Zone Cam (y >= 620)
+    const zoneElves = match.elves
+      .filter((e) => e.status !== 'removed' && (e.y >= 620 || e.status === 'shark_out'))
+      .slice()
+      .sort((a, b) => b.y - a.y);
+
+    for (const elf of zoneElves) {
+      const isScoringFocus =
+        match.state === STATES.ROUND_SCORING && elf.id === match.scoringElfId;
+
+      if (elf.status === 'shark_out') {
+        const t = clamp(elf.animTimer / SHARK_OUT_DURATION, 0, 1);
+        const p = projectZoneCamPoint(clamp(elf.x, 20, DECK_WIDTH - 20), DECK_LENGTH, zoneCam);
+        const s = p.scale * 0.58;
+        if (t < 0.5) {
+          const k = t / 0.5;
+          ctx.save();
+          ctx.translate(p.screenX, p.screenY - k * 22);
+          ctx.rotate(k * Math.PI * 1.5);
+          this.drawCartoonElfSprite(ctx, 0, 0, s, elf, timeSec, 'sliding', 0, false);
+          ctx.restore();
+        }
+        // Splash foam burst behind stern
+        const splash = Math.sin(clamp(t, 0, 1) * Math.PI);
+        if (splash > 0.05) {
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+          ctx.beginPath();
+          ctx.ellipse(p.screenX, p.screenY - 12, 22 * splash, 9 * splash, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (elf.status === 'side_fall') {
+        const t = clamp(elf.animTimer / SIDE_FALL_DURATION, 0, 1);
+        const p = projectZoneCamPoint(elf.x, elf.y, zoneCam);
+        ctx.save();
+        ctx.translate(p.screenX + elf.fallSide * t * 34, p.screenY + t * 24);
+        ctx.rotate(elf.fallSide * t * Math.PI * 2);
+        this.drawCartoonElfSprite(ctx, 0, 0, p.scale * 0.56, elf, timeSec, 'sliding', 0, false);
+        ctx.restore();
+      } else {
+        const p = projectZoneCamPoint(elf.x, elf.y, zoneCam);
+        const s = p.scale * 0.62;
+        // Ground contact shadow + clear team ring
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+        ctx.beginPath();
+        ctx.ellipse(p.screenX, p.screenY + 2, 16 * s, 6 * s, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        const teamRing = elf.ownerId === 'santa' ? PALETTE.santaBriefs : PALETTE.dingleBriefs;
+        ctx.strokeStyle = elf.multiplier > 1 ? PALETTE.multiplierYellow : teamRing;
+        ctx.lineWidth = isScoringFocus ? 3.5 : 2.2;
+        ctx.beginPath();
+        ctx.ellipse(p.screenX, p.screenY + 1, 18 * s, 7 * s, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        this.drawCartoonElfSprite(
+          ctx,
+          p.screenX,
+          p.screenY,
+          s,
+          elf,
+          timeSec,
+          elf.teetering ? 'teetering' : elf.pose,
+          0,
+          isScoringFocus,
+          null
+        );
+      }
+    }
+
+    // Incoming elf indicator at bottom edge of Zone Cam while elf slides up from launch deck
+    if (match.state === STATES.PHYSICS_SIMULATION) {
+      const active = match.elves.find((e) => e.id === match.activeElfId);
+      if (active && active.status === 'on_deck' && active.y < 620) {
+        const pIn = projectZoneCamPoint(clamp(active.x, 12, DECK_WIDTH - 12), 652, zoneCam);
+        const color = active.ownerId === 'santa' ? PALETTE.santaBriefs : PALETTE.dingleBriefs;
+        ctx.fillStyle = color;
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(pIn.screenX, zoneCam.y + zoneCam.h - 20);
+        ctx.lineTo(pIn.screenX - 10, zoneCam.y + zoneCam.h - 6);
+        ctx.lineTo(pIn.screenX + 10, zoneCam.y + zoneCam.h - 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    // 5. Top-left SCORING CAM badge
+    ctx.fillStyle = 'rgba(22, 29, 27, 0.78)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+    ctx.lineWidth = 1.2;
+    roundRectPath(ctx, 10, zoneCam.y + 5, 122, 22, 11);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#E11D48';
+    ctx.beginPath();
+    ctx.arc(21, zoneCam.y + 16, 3.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '800 10.5px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('SCORING CAM', 30, zoneCam.y + 16.5);
+
+    // 6. Top-right live target readout pill during Power beat
+    if (targetSummary) {
+      const pillW = Math.max(118, targetSummary.label.length * 8.4 + 24);
+      const pillX = zoneCam.w - pillW - 10;
+      const pillY = zoneCam.y + 5;
+      ctx.fillStyle = targetSummary.overStern
+        ? '#CC1E1E'
+        : targetSummary.isTeeter
+          ? '#D97706'
+          : targetSummary.points > 0
+            ? '#005C55'
+            : 'rgba(22, 29, 27, 0.82)';
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 1.6;
+      roundRectPath(ctx, pillX, pillY, pillW, 22, 11);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '900 11.5px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(targetSummary.label, pillX + pillW / 2, pillY + 11.5);
+    }
+
+    ctx.restore();
+  }
+
+  drawPortraitDivider(ctx) {
+    const { dividerY, dividerH } = this.layout.split;
+    ctx.save();
+    ctx.fillStyle = PALETTE.shipNavy;
+    ctx.fillRect(0, dividerY, this.w, dividerH);
+    ctx.fillStyle = PALETTE.shipRed;
+    ctx.fillRect(0, dividerY + 2, this.w, dividerH - 4);
+    ctx.fillStyle = PALETTE.outline;
+    ctx.fillRect(0, dividerY, this.w, 1.5);
+    ctx.fillRect(0, dividerY + dividerH - 1.5, this.w, 1.5);
+    ctx.restore();
+  }
+
+  drawPortraitScoreboard(ctx, match) {
+    const h = this.layout.split.scoreboardH;
+    const W = this.w;
+    const activeTurn =
+      match.state === STATES.ELF_ENTRANCE ||
+      match.state === STATES.PLAYER_AIM_AND_LAUNCH ||
+      match.state === STATES.PHYSICS_SIMULATION;
+
+    ctx.save();
+    // Nautical navy scoreboard strip with crimson accent rim
+    ctx.fillStyle = PALETTE.shipNavy;
+    ctx.fillRect(0, 0, W, h);
+    ctx.fillStyle = PALETTE.shipRed;
+    ctx.fillRect(0, h - 4, W, 4);
+
+    // Left: SANTA score + throw dots
+    const santaActive = activeTurn && match.activePlayer === 'santa';
+    if (santaActive) {
+      ctx.fillStyle = 'rgba(255, 230, 0, 0.14)';
+      roundRectPath(ctx, 8, 5, 198, h - 13, 8);
+      ctx.fill();
+    }
+    ctx.fillStyle = santaActive ? PALETTE.ledYellow : '#FFFFFF';
+    ctx.font = '900 11px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(santaActive ? '▶ SANTA' : 'SANTA', 14, 15);
+    this.drawThrowDots(ctx, 20, 34, match.throwsLeft.santa, match.throwsPerPlayer, PALETTE.santaBriefs);
+    this.drawLedReadout(ctx, 114, 9, 86, 30, String(match.scores.santa).padStart(4, '0'), PALETTE.ledYellow);
+
+    // Center: ROUND badge
+    const roundDisplay = match.isSuddenDeath ? 'SD' : `${match.round}/3`;
+    ctx.fillStyle = '#CBD5E1';
+    ctx.font = '800 9.5px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('ROUND', W / 2, 11);
+    this.drawLedReadout(ctx, W / 2 - 36, 17, 72, 24, roundDisplay, PALETTE.ledRed);
+
+    // Right: DINGLE score + throw dots
+    const dingleActive = activeTurn && match.activePlayer === 'dingle';
+    if (dingleActive) {
+      ctx.fillStyle = 'rgba(96, 165, 250, 0.18)';
+      roundRectPath(ctx, W - 206, 5, 198, h - 13, 8);
+      ctx.fill();
+    }
+    this.drawLedReadout(ctx, W - 200, 9, 86, 30, String(match.scores.dingle).padStart(4, '0'), PALETTE.ledYellow);
+    ctx.fillStyle = dingleActive ? '#93C5FD' : '#FFFFFF';
+    ctx.font = '900 11px system-ui, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(dingleActive ? 'DINGLE ◀' : 'DINGLE', W - 14, 15);
+    this.drawThrowDots(ctx, W - 92, 34, match.throwsLeft.dingle, match.throwsPerPlayer, PALETTE.dingleBriefs);
+
+    ctx.restore();
   }
 }
