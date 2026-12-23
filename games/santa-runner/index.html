@@ -251,6 +251,9 @@
   function pause() {
     if (mode === 'playing') {
       mode = 'paused';
+      // A key released while the window was blurred is never seen, so drop held inputs.
+      setDuck(game, false);
+      release(game);
       showOverlay('Paused', 'Press Space or P to keep going.', 'Resume');
     } else if (mode === 'paused') {
       start();
