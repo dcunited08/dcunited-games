@@ -481,3 +481,100 @@ test('index.html starts with #action hidden so only the overlay Play button is v
   assert.match(html, /#action\[hidden\]\s*\{\s*display:\s*none;\s*\}/);
   assert.match(html, /L\.actionButtonState\(phase\)/);
 });
+
+test('layoutMode selects side-by-side for desktop and iPad landscape, stacked for mobile and portrait', () => {
+  assert.equal(L.layoutMode(1440, 900), 'side');
+  assert.equal(L.layoutMode(1024, 768), 'side');
+  assert.equal(L.layoutMode(900, 500), 'side');
+  assert.equal(L.layoutMode(768, 1024), 'stacked');
+  assert.equal(L.layoutMode(390, 844), 'stacked');
+  assert.equal(L.layoutMode(844, 390), 'stacked');
+  assert.equal(L.layoutMode(900, 420), 'stacked');
+});
+
+test('frameBallStatus reports ball indicator dots for frames 1-9, 10th frame bonuses, and game over', () => {
+  assert.deepEqual(L.frameBallStatus(1, 1, false, false), {
+    totalBalls: 2,
+    currentBall: 1,
+    dots: ['active', 'pending'],
+  });
+  assert.deepEqual(L.frameBallStatus(1, 2, false, false), {
+    totalBalls: 2,
+    currentBall: 2,
+    dots: ['spent', 'active'],
+  });
+  assert.deepEqual(L.frameBallStatus(10, 2, true, false), {
+    totalBalls: 3,
+    currentBall: 2,
+    dots: ['spent', 'active', 'pending'],
+  });
+  assert.deepEqual(L.frameBallStatus(10, 3, true, false), {
+    totalBalls: 3,
+    currentBall: 3,
+    dots: ['spent', 'spent', 'active'],
+  });
+  assert.deepEqual(L.frameBallStatus(10, 3, true, true), {
+    totalBalls: 3,
+    currentBall: 3,
+    dots: ['spent', 'spent', 'spent'],
+  });
+});
+
+test('settleMechanism models upside-down pinsetter drop and mid-frame grabber/sweeper phases', () => {
+  // Upside-down pinsetter drop on rack reset.
+  const dropStart = L.settleMechanism(true, 0.19);
+  assert.equal(dropStart.mode, 'pinsetter');
+  assert.equal(dropStart.showFresh, false);
+  assert.equal(dropStart.upsideDown, true);
+  assert.ok(dropStart.barPos > 0.4 && dropStart.barPos < 0.6);
+
+  const dropFlip = L.settleMechanism(true, 0.45);
+  assert.equal(dropFlip.mode, 'pinsetter');
+  assert.equal(dropFlip.showFresh, true);
+  assert.equal(dropFlip.upsideDown, false);
+  assert.ok(dropFlip.flipT > 0 && dropFlip.flipT < 1);
+
+  const dropRetract = L.settleMechanism(true, 0.76);
+  assert.equal(dropRetract.mode, 'pinsetter');
+  assert.equal(dropRetract.showFresh, true);
+  assert.equal(dropRetract.flipT, 1);
+  assert.ok(dropRetract.barPos > 0 && dropRetract.barPos < 0.6);
+
+  // Mid-frame grabber & sweeper bar between ball 1 and ball 2.
+  const grab = L.settleMechanism(false, 0.12);
+  assert.equal(grab.mode, 'sweeper');
+  assert.ok(grab.grabberPos > 0 && grab.grabberPos < 1);
+  assert.equal(grab.lift, 0);
+  assert.equal(grab.sweeperSweep, 0);
+
+  const lifting = L.settleMechanism(false, 0.33);
+  assert.equal(lifting.grabberPos, 1);
+  assert.ok(lifting.lift > 0 && lifting.lift < 1);
+  assert.ok(lifting.sweeperDrop > 0 && lifting.sweeperDrop < 1);
+
+  const sweeping = L.settleMechanism(false, 0.57);
+  assert.equal(sweeping.lift, 1);
+  assert.equal(sweeping.sweeperDrop, 1);
+  assert.ok(sweeping.sweeperSweep > 0.4 && sweeping.sweeperSweep < 0.6);
+
+  const lowering = L.settleMechanism(false, 0.80);
+  assert.ok(lowering.lift > 0 && lowering.lift < 1);
+  assert.ok(lowering.sweeperDrop > 0 && lowering.sweeperDrop < 1);
+  assert.equal(lowering.sweeperSweep, 1);
+
+  const retract = L.settleMechanism(false, 0.94);
+  assert.equal(retract.lift, 0);
+  assert.equal(retract.sweeperDrop, 0);
+  assert.ok(retract.grabberPos > 0 && retract.grabberPos < 1);
+});
+
+test('roll: 10th-frame roll 3 on a fresh rack detects splits', () => {
+  const g = L.createGame(13);
+  for (let i = 0; i < 18; i++) L.roll(g, 0.05, { critter: null, dodge: false });
+  L.roll(g, 0.46, { critter: null, dodge: false }); // X
+  L.roll(g, 0.54, { critter: null, dodge: false }); // X -> fresh rack for roll 3
+  const r3 = L.roll(g, 0.50, { critter: null, dodge: false }); // dead center -> split
+  assert.equal(r3.event, 'split');
+  assert.equal(g.over, true);
+});
+

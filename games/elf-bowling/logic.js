@@ -103,8 +103,57 @@
     return { visible: false, disabled: true, label: '' };
   }
 
+  // Classic 1999 side-by-side split-screen on desktop (>=900px) & iPad landscape;
+  // compact stacked split-screen on portrait tablets and phones.
+  function layoutMode(width, height) {
+    return width >= 900 && height >= 500 ? 'side' : 'stacked';
+  }
+
+  // Ball indicator dots for the 10-pin mini status diagram (2 balls normally, 3 in 10th with bonus).
+  function frameBallStatus(frame, rollInFrame, tenthBonus, over) {
+    const totalBalls = frame === FRAMES && tenthBonus ? 3 : 2;
+    const currentBall = Math.max(1, Math.min(totalBalls, rollInFrame));
+    const dots = [];
+    for (let b = 1; b <= totalBalls; b++) {
+      if (over || b < currentBall) dots.push('spent');
+      else if (b === currentBall) dots.push('active');
+      else dots.push('pending');
+    }
+    return { totalBalls, currentBall, dots };
+  }
+
+  // Normalized animation timeline [0..1] for the mechanical pinsetter (upside-down elf drop)
+  // and mid-frame grabber + sweeper bar (lifts remaining standing elves while clearing fallen ones).
+  function settleMechanism(rackReset, progress) {
+    const p = Math.max(0, Math.min(1, progress));
+    if (rackReset) {
+      if (p < 0.38) {
+        return { mode: 'pinsetter', barPos: p / 0.38, showFresh: false, upsideDown: true, flipT: 0 };
+      }
+      if (p < 0.52) {
+        return { mode: 'pinsetter', barPos: 1, showFresh: true, upsideDown: false, flipT: (p - 0.38) / 0.14 };
+      }
+      return { mode: 'pinsetter', barPos: 1 - (p - 0.52) / 0.48, showFresh: true, upsideDown: false, flipT: 1 };
+    }
+    if (p < 0.24) {
+      return { mode: 'sweeper', grabberPos: p / 0.24, lift: 0, sweeperDrop: 0, sweeperSweep: 0 };
+    }
+    if (p < 0.42) {
+      const u = (p - 0.24) / 0.18;
+      return { mode: 'sweeper', grabberPos: 1, lift: u, sweeperDrop: u, sweeperSweep: 0 };
+    }
+    if (p < 0.72) {
+      return { mode: 'sweeper', grabberPos: 1, lift: 1, sweeperDrop: 1, sweeperSweep: (p - 0.42) / 0.30 };
+    }
+    if (p < 0.88) {
+      const u = 1 - (p - 0.72) / 0.16;
+      return { mode: 'sweeper', grabberPos: 1, lift: u, sweeperDrop: u, sweeperSweep: 1 };
+    }
+    return { mode: 'sweeper', grabberPos: 1 - (p - 0.88) / 0.12, lift: 0, sweeperDrop: 0, sweeperSweep: 1 };
+  }
+
   const HIT_REACTIONS = ['spin', 'yelp', 'fly', 'hat'];
-  const YELP_WORDS = ['Yikes!', 'Oof!', 'Eep!', 'My cocoa!'];
+  const YELP_WORDS = ['Yikes!', 'Oof!', 'Eep!', 'My cocoa!', 'Elf down!'];
 
   function hitHash(pinId, frame, seed) {
     let h = (Math.imul(pinId | 0, 0x9e3779b1) ^ Math.imul(frame | 0, 0x85ebca6b) ^ Math.imul(seed | 0, 0xc2b2ae35)) >>> 0;
@@ -402,7 +451,12 @@
         : game.rolls[f10Start] + game.rolls[f10Start + 1] === 10))
     )));
     const isSpare = !isStrike && standingAfter === 0 && pinsDown > 0;
-    const freshRack = prevRollInFrame === 1 || (prevFrame === FRAMES && prevRollInFrame === 2 && game.rolls[f10Start] === 10);
+    const freshRack = prevRollInFrame === 1 || (prevFrame === FRAMES && (
+      (prevRollInFrame === 2 && game.rolls[f10Start] === 10) ||
+      (prevRollInFrame === 3 && (game.rolls[f10Start] === 10
+        ? game.rolls[f10Start + 1] === 10
+        : game.rolls[f10Start] + game.rolls[f10Start + 1] === 10))
+    ));
     let event = 'hit';
     if (isStrike) {
       game.strikeStreak++;
@@ -483,6 +537,7 @@
     CRITTER_Y, CRITTER_R, CRITTER_SPEED, DODGE_T, STEPS, BEST_KEY,
     nextRandom, layoutPins, sweep, aimFromSweep, aimZone, isPocketAim, advanceCritter,
     hasShortcutModifier, isRestartShortcut, needsRestartConfirm, actionButtonState,
+    layoutMode, frameBallStatus, settleMechanism,
     HIT_REACTIONS, YELP_WORDS, hitReaction, yelpWord,
     simulateRoll, isSplit, scoreFrames, planCritter, createGame, roll,
     parseBest, updateBest,
