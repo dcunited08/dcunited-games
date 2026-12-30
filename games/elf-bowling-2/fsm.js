@@ -44,7 +44,7 @@ export const AIM_STEPS = {
 export const COIN_TOSS_DURATION = 2.2;
 export const ROUND_INTRO_DURATION = 2.0;
 export const ELF_ENTRANCE_DURATION = 1.1;
-export const TURN_RESOLUTION_DURATION = 0.95;
+export const TURN_RESOLUTION_DURATION = 0.9;
 export const SCORING_ELF_DURATION = 1.0;
 export const SCORING_EMPTY_DURATION = 1.4;
 export const AIM_SWEEP_SPEED = 0.78;   // half-cycles per second
@@ -54,7 +54,7 @@ export const AI_POWER_DURATION = 0.6;
 
 export const MULTIPLIER_SIGNS = {
   2: 'Double Points, Baby!',
-  3: 'Triple Points, Daddy-O',
+  3: 'Triple Points, Daddy-O!',
 };
 
 export function otherPlayer(player) {
@@ -367,13 +367,26 @@ function enterRoundScoring(match) {
   match.scoringIndex = 0;
   match.scoringElfId = null;
   match.speechBubble = null;
-  match.bannerText = 'THE ROUND IS COMPLETE — NOW SCORING';
+  match.bannerText = 'THE ROUND IS COMPLETE\nNOW SCORING';
 
   match.scoringQueue = match.elves
     .filter((e) => e.status === 'on_deck' && getZonePoints(e.y) > 0)
     .sort((a, b) => a.y - b.y);
 
   match.camY = 450;
+}
+
+function advanceFromTurnResolution(match, events, rng = Math.random) {
+  const next = otherPlayer(match.activePlayer);
+  if (match.throwsLeft[next] > 0) {
+    match.activePlayer = next;
+    events.push(beginElfEntrance(match, rng));
+  } else if (match.throwsLeft[match.activePlayer] > 0) {
+    events.push(beginElfEntrance(match, rng));
+  } else {
+    enterRoundScoring(match);
+    events.push('round_complete');
+  }
 }
 
 function finishRoundAndAdvance(match, events, rng = Math.random) {
@@ -456,7 +469,7 @@ export function handlePrimaryAction(match, rng = Math.random) {
   }
 
   if (match.state === STATES.TURN_RESOLUTION) {
-    match.stateTimer = TURN_RESOLUTION_DURATION;
+    advanceFromTurnResolution(match, events, rng);
     return events;
   }
 
@@ -480,6 +493,12 @@ export function tickMatch(match, dt, rng = Math.random) {
   const events = [];
   match.stormTime += dt;
   match.collisions = [];
+
+  for (const elf of match.elves) {
+    if (elf.dizzyTimer > 0) {
+      elf.dizzyTimer = Math.max(0, elf.dizzyTimer - dt);
+    }
+  }
 
   if (match.speechBubble) {
     match.speechBubble.timer -= dt;
@@ -592,6 +611,12 @@ export function tickMatch(match, dt, rng = Math.random) {
 
     if (result.collisions.length > 0) {
       events.push('collision');
+      for (const c of result.collisions) {
+        const elfA = match.elves.find((e) => e.id === c.aId);
+        const elfB = match.elves.find((e) => e.id === c.bId);
+        if (elfA) elfA.dizzyTimer = 1.1;
+        if (elfB) elfB.dizzyTimer = 1.1;
+      }
       match.speechBubble = {
         text: pickCollisionQuip(match.gagsData, rng),
         timer: 1.2,
@@ -645,16 +670,7 @@ export function tickMatch(match, dt, rng = Math.random) {
   if (match.state === STATES.TURN_RESOLUTION) {
     match.stateTimer += dt;
     if (match.stateTimer >= TURN_RESOLUTION_DURATION) {
-      const next = otherPlayer(match.activePlayer);
-      if (match.throwsLeft[next] > 0) {
-        match.activePlayer = next;
-        events.push(beginElfEntrance(match, rng));
-      } else if (match.throwsLeft[match.activePlayer] > 0) {
-        events.push(beginElfEntrance(match, rng));
-      } else {
-        enterRoundScoring(match);
-        events.push('round_complete');
-      }
+      advanceFromTurnResolution(match, events, rng);
     }
     return events;
   }

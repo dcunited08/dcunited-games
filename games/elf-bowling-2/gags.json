@@ -6,7 +6,7 @@
   },
   "multiplier_signs": {
     "2": "Double Points, Baby!",
-    "3": "Triple Points, Daddy-O"
+    "3": "Triple Points, Daddy-O!"
   },
   "protest_signs": [
     "I SURVIVED ELF BOWLING 1999",
@@ -133,11 +133,9 @@
     ],
     "score_300": [
       "Look at me, I'm on 3!",
+      "300! Don't push me!",
+      "Whoa! Watch the sharks!",
       "Oh yeah, baby!"
-    ],
-    "score_400": [
-      "400! Don't push me!",
-      "Whoa! Watch the sharks!"
     ],
     "rare_fart_gag": {
       "probability": 0.12,

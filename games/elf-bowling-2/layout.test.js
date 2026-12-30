@@ -71,23 +71,30 @@ test('portrait split-screen layout partitions the 540x720 canvas cleanly with no
   assert.equal(rectsOverlap(stormBox, icebergBox), false, 'storm meter clears iceberg');
 });
 
-test('projectZoneCamPoint gives wide, tall, readable scoring zones inside the upper portrait cam', () => {
+test('projectZoneCamPoint gives wide, tall, readable 100/200/300 scoring zones inside the upper portrait cam', () => {
   const { zoneCam } = PORTRAIT_SPLIT;
   const z100L = projectZoneCamPoint(0, ZONE_BOUNDS.Z100, zoneCam);
   const z100R = projectZoneCamPoint(DECK_WIDTH, ZONE_BOUNDS.Z100, zoneCam);
-  const z400L = projectZoneCamPoint(0, ZONE_BOUNDS.Z400, zoneCam);
+  const z300L = projectZoneCamPoint(0, ZONE_BOUNDS.Z300, zoneCam);
   const sternL = projectZoneCamPoint(0, DECK_LENGTH, zoneCam);
   const sternR = projectZoneCamPoint(DECK_WIDTH, DECK_LENGTH, zoneCam);
 
-  // Stern is above Z400 which is above Z100
-  assert.ok(sternL.screenY < z400L.screenY && z400L.screenY < z100L.screenY);
-  // Scoring area (100..400) is genuinely tall and clear (>= 160px) and 400 edge is legible (>= 14px)
+  // Stern is above Z300 which is above Z100
+  assert.ok(sternL.screenY < z300L.screenY && z300L.screenY < z100L.screenY);
+  // Scoring area (100..300) is genuinely tall and clear (>= 160px) and 300 band is generously legible (>= 45px)
   assert.ok(z100L.screenY - sternL.screenY >= 160, 'total scoring zone height >= 160px');
-  assert.ok(z400L.screenY - sternL.screenY >= 14, '400 teeter band height >= 14px');
+  assert.ok(z300L.screenY - sternL.screenY >= 45, '300 band height >= 45px');
   // Wide deck with side-fall ocean margins inside 540px width
   assert.ok(sternR.screenX - sternL.screenX >= 340, 'stern width >= 340px');
   assert.ok(z100L.screenX > 10 && z100R.screenX < PORTRAIT_W - 10, 'deck stays inside portrait width');
   assert.ok(sternL.screenY > zoneCam.y + 18, 'leaves room above stern for ocean & sharks');
+
+  // Landscape Condition dial sits cleanly below the S.S. Kringle Cruise scoreboard (bottom y=194) and above horizon (y=300)
+  const land = getViewportLayout(false);
+  const dialOuterR = land.storm.r + 6;
+  assert.ok(land.storm.shownY - dialOuterR > 194, 'landscape Condition dial clears scoreboard bottom');
+  assert.ok(land.storm.shownY + dialOuterR < 300, 'landscape Condition dial clears ocean horizon');
+  assert.ok(land.bannerY > land.storm.shownY + dialOuterR, 'landscape banners clear Condition dial');
 });
 
 test('projectLaunchCamPoint keeps the lower launch deck centered without clipping rails', () => {
@@ -109,13 +116,13 @@ test('getAimTargetSummary formats live target readouts for every zone and multip
     overStern: false,
     isTeeter: false,
   });
-  assert.deepEqual(getAimTargetSummary(800, 1), {
+  assert.deepEqual(getAimTargetSummary(750, 1), {
     label: '100 PTS',
     points: 100,
     overStern: false,
     isTeeter: false,
   });
-  assert.deepEqual(getAimTargetSummary(980, 1), {
+  assert.deepEqual(getAimTargetSummary(950, 1), {
     label: '200 PTS',
     points: 200,
     overStern: false,
@@ -128,14 +135,14 @@ test('getAimTargetSummary formats live target readouts for every zone and multip
     isTeeter: false,
   });
   assert.deepEqual(getAimTargetSummary(1180, 1), {
-    label: '400 TEETER!',
-    points: 400,
+    label: '300 TEETER!',
+    points: 300,
     overStern: false,
     isTeeter: true,
   });
   assert.deepEqual(getAimTargetSummary(1180, 3), {
-    label: '3X · 1200 TEETER!',
-    points: 1200,
+    label: '3X · 900 TEETER!',
+    points: 900,
     overStern: false,
     isTeeter: true,
   });

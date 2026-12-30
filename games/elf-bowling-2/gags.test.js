@@ -96,5 +96,4 @@ test('quip and landing reaction pickers cover all score tiers and rare fart gag'
   assert.ok(DEFAULT_GAGS.landing_reactions.score_100_200.includes(pickLandingReaction(DEFAULT_GAGS, 100, makeRng()).text));
   assert.ok(DEFAULT_GAGS.landing_reactions.score_100_200.includes(pickLandingReaction(DEFAULT_GAGS, 200, makeRng()).text));
   assert.ok(DEFAULT_GAGS.landing_reactions.score_300.includes(pickLandingReaction(DEFAULT_GAGS, 300, makeRng()).text));
-  assert.ok(DEFAULT_GAGS.landing_reactions.score_400.includes(pickLandingReaction(DEFAULT_GAGS, 400, makeRng()).text));
 });

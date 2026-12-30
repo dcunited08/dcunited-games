@@ -9,6 +9,8 @@ import {
   LAUNCH_X,
   LAUNCH_Y,
   ZONE_BOUNDS,
+  MIN_TARGET_Y,
+  MAX_TARGET_Y,
   SIDE_FALL_DURATION,
   SHARK_OUT_DURATION,
   getStormTier,
@@ -187,12 +189,12 @@ export class Renderer {
   }
 
   updateEffects(match, dt) {
-    // Animate Storm Meter sliding smoothly down during aim/launch/physics
+    // Keep Condition dial cleanly visible across all active match states (never tucked behind scoreboard)
     const showMeter =
-      (match.state === STATES.PLAYER_AIM_AND_LAUNCH && match.aimStep !== AIM_STEPS.GRAB) ||
-      match.state === STATES.PHYSICS_SIMULATION;
-    const targetDrop = showMeter ? 1 : 0;
-    this.stormMeterDrop += (targetDrop - this.stormMeterDrop) * Math.min(1, dt * 8);
+      match.state !== STATES.TITLE_SCREEN &&
+      match.state !== STATES.COIN_TOSS &&
+      match.state !== STATES.GAME_OVER;
+    this.stormMeterDrop = showMeter ? 1 : 0;
 
     for (const c of match.collisions) {
       this.spawnCollisionStars(c.x, c.y, match.camY);
@@ -245,11 +247,14 @@ export class Renderer {
     this.drawParticles(ctx);
     this.drawSpeechBubble(ctx, match, timeSec);
 
-    // HUD chrome
+    // HUD chrome (Condition dial drawn strictly after scoreboard with zero overlap)
     this.drawMinimap(ctx, match);
-    this.drawStormMeter(ctx, match);
     this.drawCruiseShipAndScoreboard(ctx, match);
+    this.drawStormMeter(ctx, match);
     this.drawControlPod(ctx, match);
+    if (match.state === STATES.PLAYER_AIM_AND_LAUNCH && match.aimStep === AIM_STEPS.POWER) {
+      this.drawPowerBar(ctx, match);
+    }
     this.drawBannersAndPrompts(ctx, match, timeSec);
 
     ctx.restore();
@@ -283,10 +288,13 @@ export class Renderer {
     this.drawParticles(ctx);
     this.drawSpeechBubble(ctx, match, timeSec);
     this.drawStormMeter(ctx, match);
+    if (match.state === STATES.PLAYER_AIM_AND_LAUNCH && match.aimStep === AIM_STEPS.POWER) {
+      this.drawPowerBar(ctx, match);
+    }
     this.drawBannersAndPrompts(ctx, match, timeSec);
     ctx.restore();
 
-    // 2. Upper pane: Zoomed-in Scoring Zone Cam (100-400 + live aim/target bullseye)
+    // 2. Upper pane: Zoomed-in Scoring Zone Cam (100-300 + live aim/target bullseye)
     this.drawPortraitZoneCam(ctx, match, timeSec);
 
     // 3. Nautical split divider rail
@@ -624,21 +632,23 @@ export class Renderer {
       this.drawCartoonElfSprite(ctx, 0, 20, 0.9, dummyDingle, timeSec, 'sliding', 0, false);
       ctx.restore();
     } else {
-      // Landed in yellow sand pile! Clip at sand rim so head (Heads) or butt (Tails) sticks INTO the sand.
+      // Landed in yellow sand pile!
+      // HEADS = head & waving arms sticking UP out of the sandpile;
+      // TAILS = bottom/briefs & kicking legs sticking UP out of the sandpile (head buried in sand)!
       const isHeads = ct.result === 'heads';
       ctx.save();
       ctx.beginPath();
-      ctx.rect(520, 320, 150, 122);
+      ctx.rect(520, 315, 150, 129);
       ctx.clip();
       ctx.translate(592, 434);
       if (isHeads) {
-        // Head stuck in sand, legs & briefs kicking in the air!
-        ctx.rotate(Math.PI + Math.sin(timeSec * 14) * 0.12);
-        this.drawCartoonElfSprite(ctx, 0, 26, 0.95, dummyDingle, timeSec, 'standing', 0, false);
-      } else {
-        // Butt stuck in sand, head & arms waving above!
+        // HEADS: head, elf hat, and waving arms upright above the sandpile!
         ctx.rotate(Math.sin(timeSec * 10) * 0.08);
-        this.drawCartoonElfSprite(ctx, 0, 32, 0.95, dummyDingle, timeSec, 'teetering', 0, false);
+        this.drawCartoonElfSprite(ctx, 0, 26, 0.98, dummyDingle, timeSec, 'teetering', 0, false);
+      } else {
+        // TAILS: feet-up / bottom-up in the sandpile with legs kicking in the air!
+        ctx.rotate(Math.PI + Math.sin(timeSec * 14) * 0.14);
+        this.drawCartoonElfSprite(ctx, 0, 30, 0.98, dummyDingle, timeSec, 'standing', 0, false);
       }
       ctx.restore();
 
@@ -1029,12 +1039,11 @@ export class Renderer {
       ctx.stroke();
     }
 
-    // Subtle zone tint bands for clarity
+    // Authentic 100 / 200 / 300 scoring bands (past 300 is Overboard)
     const zoneBands = [
-      { y0: ZONE_BOUNDS.Z100, y1: ZONE_BOUNDS.Z200, color: 'rgba(255,255,255,0.06)', label: '100' },
-      { y0: ZONE_BOUNDS.Z200, y1: ZONE_BOUNDS.Z300, color: 'rgba(255,230,0,0.08)', label: '200' },
-      { y0: ZONE_BOUNDS.Z300, y1: ZONE_BOUNDS.Z400, color: 'rgba(255,140,0,0.11)', label: '300' },
-      { y0: ZONE_BOUNDS.Z400, y1: ZONE_BOUNDS.STERN, color: 'rgba(232,74,39,0.22)', label: '400' },
+      { y0: ZONE_BOUNDS.Z100, y1: ZONE_BOUNDS.Z200, color: 'rgba(255,255,255,0.08)', label: '100' },
+      { y0: ZONE_BOUNDS.Z200, y1: ZONE_BOUNDS.Z300, color: 'rgba(255,230,0,0.12)', label: '200' },
+      { y0: ZONE_BOUNDS.Z300, y1: ZONE_BOUNDS.STERN, color: 'rgba(232,74,39,0.20)', label: '300' },
     ];
     for (const band of zoneBands) {
       const bl0 = this.project(0, band.y0, camY);
@@ -1053,39 +1062,57 @@ export class Renderer {
 
       // Crisp white painted score line
       ctx.strokeStyle = '#FFFFFF';
-      ctx.lineWidth = Math.max(1.5, 4 * bl0.scale);
+      ctx.lineWidth = Math.max(1.8, 4 * bl0.scale);
       ctx.beginPath();
       ctx.moveTo(bl0.screenX, bl0.screenY);
       ctx.lineTo(br0.screenX, br0.screenY);
       ctx.stroke();
 
-      // Painted zone score number centered in zone, sized to band height so labels never overlap
+      // Painted zone score number centered at true visual screen midpoint (never clipped or squished)
       const bandHeight = Math.abs(bl0.screenY - bl1.screenY);
-      if (bandHeight >= 7) {
-        const mid = this.project(DECK_WIDTH * 0.5, (band.y0 + band.y1) * 0.5, camY);
-        const fontSize = clamp(Math.floor(bandHeight * 0.78), 8, 34);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.90)';
+      if (bandHeight >= 8) {
+        const midX = (bl0.screenX + br0.screenX + bl1.screenX + br1.screenX) * 0.25;
+        const midY = (bl0.screenY + bl1.screenY) * 0.5;
+        const fontSize = clamp(Math.round(bandHeight * 0.72), 10, 34);
         ctx.font = `900 ${fontSize}px system-ui, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(band.label, mid.screenX, mid.screenY);
+        ctx.strokeStyle = 'rgba(26, 26, 26, 0.55)';
+        ctx.lineWidth = Math.max(1.8, fontSize * 0.14);
+        ctx.strokeText(band.label, midX, midY);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(band.label, midX, midY);
       }
     }
 
-    // Launch circle & floor hatch at y = LAUNCH_Y (30)
+    // Crisp painted stern drop-off line at end of 300 zone
+    ctx.strokeStyle = '#FFFDF5';
+    ctx.lineWidth = Math.max(2, 4.5 * pFL.scale);
+    ctx.beginPath();
+    ctx.moveTo(pFL.screenX, pFL.screenY + 1.5);
+    ctx.lineTo(pFR.screenX, pFR.screenY + 1.5);
+    ctx.stroke();
+
+    // Launch circle & manhole floor hatch at y = LAUNCH_Y (30)
     if (camY < 180) {
       const lc = this.project(150, 30, camY);
       const rx = 64 * lc.scale;
       const ry = 22 * lc.scale;
 
-      // Faint dark launch ring
-      ctx.strokeStyle = 'rgba(40, 30, 20, 0.45)';
+      // Subtle outer launch ring & metallic manhole rim
+      ctx.strokeStyle = 'rgba(40, 30, 20, 0.48)';
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.ellipse(lc.screenX, lc.screenY, rx, ry, 0, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Open shaft during active elevator lift (closed once Moai lands or idle gag takes over)
+      ctx.strokeStyle = '#6B7280';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(lc.screenX, lc.screenY, rx * 0.68, ry * 0.68, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Open shaft during active elevator/manhole pop-up (closed once Moai lands or idle gag takes over)
       if (match.state === STATES.ELF_ENTRANCE) {
         const intr = match.activeInterruption;
         let openAmt = 0;
@@ -1104,6 +1131,23 @@ export class Renderer {
           ctx.fill();
           ctx.strokeStyle = PALETTE.railLight;
           ctx.lineWidth = 2;
+          ctx.stroke();
+
+          // Swung-open manhole hatch lid off to the right side of the shaft
+          ctx.fillStyle = '#8C949C';
+          ctx.strokeStyle = PALETTE.outline;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.ellipse(
+            lc.screenX + rx * (0.68 + 0.34 * openAmt),
+            lc.screenY - ry * 0.28 * openAmt,
+            rx * 0.38 * openAmt,
+            ry * 0.45 * openAmt,
+            -0.35,
+            0,
+            Math.PI * 2
+          );
+          ctx.fill();
           ctx.stroke();
         }
       }
@@ -1481,15 +1525,41 @@ export class Renderer {
     ctx.ellipse(p.screenX, p.screenY + 2 * s, 20 * s, 7 * s, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Slingshot visual bands during POWER step
+    // Slingshot visual pegs & taut elastic pull-back bands during POWER step
     if (stretch > 0.02) {
-      const pullPx = stretch * 34 * s;
+      const pullPx = stretch * 38 * s;
+      const lx = p.screenX - 46 * s;
+      const rx = p.screenX + 46 * s;
+      const py = p.screenY - 8 * s;
+      const backY = p.screenY + pullPx;
+
+      // Launch pegs
+      ctx.fillStyle = '#8C5A2B';
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 2;
+      for (const px of [lx, rx]) {
+        roundRectPath(ctx, px - 4 * s, py - 14 * s, 8 * s, 20 * s, 3 * s);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Outer dark casing + inner bright elastic band stretching with power
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
       ctx.strokeStyle = '#1A1A1A';
-      ctx.lineWidth = 3;
+      ctx.lineWidth = Math.max(4, 6 * s);
       ctx.beginPath();
-      ctx.moveTo(p.screenX - 42 * s, p.screenY - 6 * s);
-      ctx.lineTo(p.screenX, p.screenY + pullPx);
-      ctx.lineTo(p.screenX + 42 * s, p.screenY - 6 * s);
+      ctx.moveTo(lx, py);
+      ctx.lineTo(p.screenX, backY);
+      ctx.lineTo(rx, py);
+      ctx.stroke();
+
+      ctx.strokeStyle = stretch > 0.85 ? '#FF2A2A' : '#FACC15';
+      ctx.lineWidth = Math.max(2, 3 * s);
+      ctx.beginPath();
+      ctx.moveTo(lx, py);
+      ctx.lineTo(p.screenX, backY);
+      ctx.lineTo(rx, py);
       ctx.stroke();
     }
 
@@ -1778,6 +1848,49 @@ export class Renderer {
           ctx.fillText(`${mult}X`, 0, -130);
         }
       }
+      // Subtle multiplier pill badge on standing 2x/3x elves (when not showing full score placard)
+      if (!showScorePlacard && elf.multiplier > 1) {
+        ctx.fillStyle = '#1A1A1A';
+        ctx.strokeStyle = PALETTE.multiplierYellow;
+        ctx.lineWidth = 1.5;
+        roundRectPath(ctx, -14, -92, 28, 15, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = PALETTE.multiplierYellow;
+        ctx.font = '900 10px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`${elf.multiplier}X`, 0, -84.5);
+      }
+    }
+
+    // Orbiting dizzy stars over head after elf-on-elf collisions!
+    if (elf.dizzyTimer > 0) {
+      const headTopY = pose === 'launch_ready' || pose === 'sliding' ? -46 : -76;
+      const alpha = clamp(elf.dizzyTimer / 0.35, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      for (let i = 0; i < 3; i++) {
+        const ang = timeSec * 7.5 + (i * Math.PI * 2) / 3;
+        const ox = Math.cos(ang) * 18;
+        const oy = headTopY + Math.sin(ang) * 5;
+        ctx.fillStyle = '#FFE600';
+        ctx.strokeStyle = PALETTE.outline;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        for (let k = 0; k < 10; k++) {
+          const r = k % 2 === 0 ? 5.2 : 2.3;
+          const a = (Math.PI * k) / 5 - Math.PI / 2;
+          const px = ox + Math.cos(a) * r;
+          const py = oy + Math.sin(a) * r;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
     }
 
     ctx.restore();
@@ -2036,13 +2149,17 @@ export class Renderer {
     this.drawChristmasTree(ctx, tr.leftX, tr.baseY, tr.scale);
     this.drawChristmasTree(ctx, tr.rightX, tr.baseY, tr.scale);
 
-    // Active thrower (back view) positioned behind launch circle
+    // Active thrower (back view) positioned behind launch circle, leaning back slightly during POWER pull
     const th = this.layout.thrower;
+    const pullStretch =
+      match.state === STATES.PLAYER_AIM_AND_LAUNCH && match.aimStep === AIM_STEPS.POWER
+        ? computeOscillation(match.powerPhase)
+        : 0;
     if (match.state !== STATES.TITLE_SCREEN && match.state !== STATES.ROUND_SCORING) {
       if (match.activePlayer === 'santa') {
-        this.drawThrowerBack(ctx, th.santaX, th.baseY, 'santa', th.scale);
+        this.drawThrowerBack(ctx, th.santaX, th.baseY + pullStretch * 8, 'santa', th.scale);
       } else {
-        this.drawThrowerBack(ctx, th.dingleX, th.baseY, 'dingle', th.scale);
+        this.drawThrowerBack(ctx, th.dingleX, th.baseY + pullStretch * 8, 'dingle', th.scale);
       }
     }
 
@@ -2127,28 +2244,63 @@ export class Renderer {
     ctx.strokeStyle = PALETTE.outline;
     ctx.lineWidth = 2.5;
 
-    // Broad shoulders / jacket back
-    ctx.fillStyle = isSanta ? PALETTE.santaJacket : PALETTE.dingleJacket;
-    ctx.beginPath();
-    ctx.moveTo(-66, 10);
-    ctx.quadraticCurveTo(-72, -88, -32, -102);
-    ctx.lineTo(32, -102);
-    ctx.quadraticCurveTo(72, -88, 66, 10);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Jacket back lettering (kept cleanly above bottom prompt pill)
-    ctx.fillStyle = '#FFFFFF';
-    ctx.textAlign = 'center';
     if (isSanta) {
-      ctx.font = 'italic 700 18px Georgia, serif';
-      ctx.fillText('Santa Claus', 0, -64);
+      // Classic Santa red coat with plush white fur collar trim
+      ctx.fillStyle = PALETTE.santaJacket;
+      ctx.beginPath();
+      ctx.moveTo(-66, 10);
+      ctx.quadraticCurveTo(-72, -88, -32, -102);
+      ctx.lineTo(32, -102);
+      ctx.quadraticCurveTo(72, -88, 66, 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // White fur collar trim across shoulders
+      ctx.fillStyle = '#FFFFFF';
+      roundRectPath(ctx, -36, -104, 72, 13, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      // Iconic white script "Santa" across red coat back
+      ctx.fillStyle = '#FFFFFF';
+      ctx.textAlign = 'center';
+      ctx.font = 'italic 700 22px Georgia, serif';
+      ctx.fillText('Santa', 0, -64);
     } else {
-      ctx.font = '800 11px system-ui, sans-serif';
+      // Dingle Kringle light shirt sleeves + blue "DINGLE'S USED ICE" work vest
+      ctx.fillStyle = '#CBD5E1';
+      ctx.beginPath();
+      ctx.moveTo(-68, 10);
+      ctx.quadraticCurveTo(-74, -84, -34, -100);
+      ctx.lineTo(34, -100);
+      ctx.quadraticCurveTo(74, -84, 68, 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Distinct royal/steel blue vest over sleeves
+      ctx.fillStyle = '#255294';
+      ctx.beginPath();
+      ctx.moveTo(-48, 10);
+      ctx.lineTo(-46, -98);
+      ctx.lineTo(46, -98);
+      ctx.lineTo(48, 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Crisp vest lettering
+      ctx.fillStyle = '#FFFFFF';
+      ctx.textAlign = 'center';
+      ctx.font = '900 12px system-ui, sans-serif';
       ctx.fillText("DINGLE'S", 0, -76);
-      ctx.fillText('USED ICE', 0, -63);
-      ctx.fillText('COMPANY', 0, -50);
+      ctx.fillStyle = '#FFE600';
+      ctx.font = '900 12.5px system-ui, sans-serif';
+      ctx.fillText('USED ICE', 0, -61);
+      ctx.fillStyle = '#E2E8F0';
+      ctx.font = '800 9.5px system-ui, sans-serif';
+      ctx.fillText('COMPANY', 0, -48);
     }
 
     // Back of head + hair/hat
@@ -2158,7 +2310,7 @@ export class Renderer {
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = isSanta ? PALETTE.santaJacket : '#2C4968';
+    ctx.fillStyle = isSanta ? PALETTE.santaJacket : '#1D4278';
     ctx.beginPath();
     ctx.arc(0, -124, 25, Math.PI, 0);
     ctx.closePath();
@@ -2236,27 +2388,36 @@ export class Renderer {
     ctx.fillRect(deck.x, deck.y, deck.w, deck.h);
     ctx.strokeRect(deck.x, deck.y, deck.w, deck.h);
 
-    // Zone lines & labels (300, 200, 100, and 400 top edge)
-    const zones = [
-      { y: ZONE_BOUNDS.Z400, label: '400' },
-      { y: ZONE_BOUNDS.Z300, label: '300' },
-      { y: ZONE_BOUNDS.Z200, label: '200' },
-      { y: ZONE_BOUNDS.Z100, label: '100' },
+    // Authentic 100 / 200 / 300 scoring bands on the radar minimap
+    const bands = [
+      { y0: ZONE_BOUNDS.Z100, y1: ZONE_BOUNDS.Z200, tint: 'rgba(255,255,255,0.14)', label: '100' },
+      { y0: ZONE_BOUNDS.Z200, y1: ZONE_BOUNDS.Z300, tint: 'rgba(255,230,0,0.18)', label: '200' },
+      { y0: ZONE_BOUNDS.Z300, y1: ZONE_BOUNDS.STERN, tint: 'rgba(232,74,39,0.24)', label: '300' },
     ];
-    ctx.font = '700 9px system-ui, sans-serif';
+    ctx.font = '800 10.5px system-ui, sans-serif';
     ctx.textAlign = 'center';
-    for (const z of zones) {
-      const p = projectMinimapPoint(DECK_WIDTH / 2, z.y, deck);
+    ctx.textBaseline = 'middle';
+    for (const b of bands) {
+      const p0 = projectMinimapPoint(DECK_WIDTH / 2, b.y0, deck);
+      const p1 = projectMinimapPoint(DECK_WIDTH / 2, b.y1, deck);
+      ctx.fillStyle = b.tint;
+      ctx.fillRect(deck.x, p1.y, deck.w, p0.y - p1.y);
+
       ctx.strokeStyle = '#FFFFFF';
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.moveTo(deck.x, p.y);
-      ctx.lineTo(deck.x + deck.w, p.y);
+      ctx.moveTo(deck.x, p0.y);
+      ctx.lineTo(deck.x + deck.w, p0.y);
       ctx.stroke();
 
+      const midY = (p0.y + p1.y) * 0.5;
       ctx.fillStyle = '#1A1A1A';
-      ctx.fillText(z.label, deck.x + deck.w / 2, p.y - 3);
+      ctx.fillText(b.label, deck.x + deck.w / 2, midY);
     }
+    // Crisp outline around deck strip
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(deck.x, deck.y, deck.w, deck.h);
 
     // Live synchronized elf dots (100% projected from logical x, y)
     for (const elf of match.elves) {
@@ -2276,27 +2437,38 @@ export class Renderer {
   drawStormMeter(ctx, match) {
     if (this.stormMeterDrop <= 0.02) return;
 
-    const { cx, tuckedY, shownY, r } = this.layout.storm;
-    const cy = tuckedY + (shownY - tuckedY) * this.stormMeterDrop;
+    const { cx, shownY, r, mountY } = this.layout.storm;
+    const cy = shownY;
     const dialScale = r / 45;
 
     const tier = getStormTier(match.round);
     const angle = computeStormAngle(match.round, match.stormTime);
+
+    // Short silver mounting bracket cleanly connecting scoreboard/divider down to top of dial bezel
+    const bezelTop = cy - (45 + 6) * dialScale;
+    const strutTop = typeof mountY === 'number' ? mountY : bezelTop - 8;
+    const strutH = Math.max(0, bezelTop - strutTop + 2);
+    if (strutH > 1) {
+      ctx.save();
+      ctx.fillStyle = PALETTE.stormBezel;
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 2;
+      const sw = 18 * dialScale;
+      ctx.fillRect(cx - sw / 2, strutTop, sw, strutH);
+      ctx.strokeRect(cx - sw / 2, strutTop, sw, strutH);
+      ctx.restore();
+    }
 
     ctx.save();
     ctx.translate(cx, cy);
     ctx.scale(dialScale, dialScale);
 
     const baseR = 45;
-    // Silver mounting strut
-    ctx.fillStyle = PALETTE.stormBezel;
-    ctx.strokeStyle = PALETTE.outline;
-    ctx.lineWidth = 2;
-    ctx.fillRect(-10, -baseR - 36, 20, 40);
-    ctx.strokeRect(-10, -baseR - 36, 20, 40);
 
     // Outer silver bezel
     ctx.fillStyle = PALETTE.stormBezel;
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(0, 0, baseR + 6, 0, Math.PI * 2);
     ctx.fill();
@@ -2309,17 +2481,24 @@ export class Renderer {
     ctx.fill();
     ctx.stroke();
 
-    // Waterline & degree ticks
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+    // Subtle "CONDITION" header inside upper dial chord
+    ctx.fillStyle = '#CFE8D2';
+    ctx.font = '800 8px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('CONDITION', 0, -baseR + 12);
+
+    // Waterline & side degree ticks
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.moveTo(-baseR + 6, 4);
-    ctx.lineTo(baseR - 6, 4);
+    ctx.moveTo(-baseR + 6, 5);
+    ctx.lineTo(baseR - 6, 5);
     ctx.stroke();
 
     // Tilting boat-hull silhouette with mast (exaggerated slightly so tilt reads instantly)
     ctx.save();
-    ctx.translate(0, 4);
+    ctx.translate(0, 5);
     ctx.rotate(angle * 1.45);
     ctx.fillStyle = '#FFFFFF';
     ctx.strokeStyle = PALETTE.outline;
@@ -2338,23 +2517,23 @@ export class Renderer {
     ctx.lineWidth = 2.5;
     ctx.beginPath();
     ctx.moveTo(0, 0);
-    ctx.lineTo(0, -24);
+    ctx.lineTo(0, -21);
     ctx.stroke();
     ctx.fillStyle = '#FF2A2A';
     ctx.beginPath();
-    ctx.moveTo(0, -24);
-    ctx.lineTo(10, -20);
-    ctx.lineTo(0, -16);
+    ctx.moveTo(0, -21);
+    ctx.lineTo(10, -17);
+    ctx.lineTo(0, -13);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
 
-    // Condition label comfortably centered inside lower dial chord
-    ctx.fillStyle = '#E8F5E9';
-    ctx.font = '800 10px system-ui, sans-serif';
+    // Condition state label ("CALM" / "ROUGH" / "STORMY") cleanly centered in lower dial chord
+    ctx.fillStyle = tier.tier === 3 ? '#FFE600' : '#E8F5E9';
+    ctx.font = '900 10.5px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(tier.name.toUpperCase(), 0, baseR - 14);
+    ctx.fillText(tier.name.toUpperCase(), 0, baseR - 12);
 
     ctx.restore();
   }
@@ -2525,7 +2704,7 @@ export class Renderer {
       ctx.stroke();
 
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = `800 ${this.isPortrait ? 10 : 11}px system-ui, sans-serif`;
+      ctx.font = `900 ${this.isPortrait ? 10 : 12}px system-ui, sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(b.label, b.rect.x + b.rect.w / 2, b.rect.y + b.rect.h / 2 + 0.5);
@@ -2571,13 +2750,166 @@ export class Renderer {
     ctx.restore();
   }
 
+  drawPowerBar(ctx, match) {
+    const powerVal = computeOscillation(match.powerPhase);
+    const predictedY = predictStoppingY(powerVal);
+    const activeElf = match.elves.find((e) => e.id === match.activeElfId);
+    const summary = getAimTargetSummary(predictedY, activeElf ? activeElf.multiplier : 1);
+    const normForY = (y) => clamp((y - MIN_TARGET_Y) / (MAX_TARGET_Y - MIN_TARGET_Y), 0, 1);
+
+    ctx.save();
+    if (this.isPortrait) {
+      // Compact horizontal power gauge cleanly positioned in the open sky of portrait launchCam
+      // between the left Condition dial (x <= 95) and right Iceberg (x >= 433)
+      const barW = 216;
+      const barH = 16;
+      const barX = (this.w - barW) / 2;
+      const barY = 362;
+
+      ctx.fillStyle = 'rgba(26, 26, 26, 0.88)';
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 2;
+      roundRectPath(ctx, barX - 6, barY - 18, barW + 12, barH + 24, 9);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#FFE600';
+      ctx.font = '900 9.5px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('POWER', this.w / 2, barY - 9);
+
+      const grad = ctx.createLinearGradient(barX, 0, barX + barW, 0);
+      grad.addColorStop(0, '#22C55E');
+      grad.addColorStop(0.55, '#FACC15');
+      grad.addColorStop(0.84, '#F97316');
+      grad.addColorStop(1, '#EF4444');
+      ctx.fillStyle = grad;
+      roundRectPath(ctx, barX, barY, Math.max(4, barW * powerVal), barH, 4);
+      ctx.fill();
+
+      // Calibrated 100/200/300/OB ticks
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
+      ctx.lineWidth = 1.5;
+      for (const yMark of [ZONE_BOUNDS.Z100, ZONE_BOUNDS.Z200, ZONE_BOUNDS.Z300, ZONE_BOUNDS.STERN]) {
+        const mx = barX + normForY(yMark) * barW;
+        ctx.beginPath();
+        ctx.moveTo(mx, barY);
+        ctx.lineTo(mx, barY + barH);
+        ctx.stroke();
+      }
+
+      // Live needle
+      const nx = barX + powerVal * barW;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(nx - 2.5, barY - 3, 5, barH + 6);
+      ctx.strokeRect(nx - 2.5, barY - 3, 5, barH + 6);
+
+      ctx.restore();
+      return;
+    }
+
+    // Landscape: crisp vertical Power Gauge neatly positioned below Control Pod & above right Christmas tree
+    const hx = 710;
+    const hy = 230;
+    const hw = 78;
+    const hh = 188;
+    const hcx = hx + hw / 2;
+    const gx = hx + 42;
+    const gy = hy + 24;
+    const gw = 22;
+    const gh = 132;
+
+    // Outer housing
+    ctx.fillStyle = PALETTE.hudHousing;
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2;
+    roundRectPath(ctx, hx, hy, hw, hh, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    // Header cleanly centered
+    ctx.fillStyle = '#1E2B3A';
+    ctx.font = '900 10.5px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('POWER', hcx, hy + 12);
+
+    // Track
+    ctx.fillStyle = '#1A1A1A';
+    roundRectPath(ctx, gx, gy, gw, gh, 5);
+    ctx.fill();
+    ctx.stroke();
+
+    // Gradient fill from bottom up
+    const fillH = Math.max(4, gh * powerVal);
+    const grad = ctx.createLinearGradient(0, gy + gh, 0, gy);
+    grad.addColorStop(0, '#22C55E');
+    grad.addColorStop(0.55, '#FACC15');
+    grad.addColorStop(0.84, '#F97316');
+    grad.addColorStop(1, '#EF4444');
+    ctx.fillStyle = grad;
+    roundRectPath(ctx, gx + 2, gy + gh - fillH + 2, gw - 4, Math.max(2, fillH - 4), 3);
+    ctx.fill();
+
+    // Calibrated zone ticks + labels on left side of track
+    const ticks = [
+      { y: ZONE_BOUNDS.Z100, label: '100' },
+      { y: ZONE_BOUNDS.Z200, label: '200' },
+      { y: ZONE_BOUNDS.Z300, label: '300' },
+      { y: ZONE_BOUNDS.STERN, label: 'OB' },
+    ];
+    ctx.font = '800 9px system-ui, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    for (const tk of ticks) {
+      const ty = gy + gh * (1 - normForY(tk.y));
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(gx, ty);
+      ctx.lineTo(gx + gw, ty);
+      ctx.stroke();
+      ctx.fillStyle = tk.label === 'OB' ? '#B91C1C' : '#1E2B3A';
+      ctx.fillText(tk.label, gx - 6, ty);
+    }
+
+    // Bright moving indicator bar
+    const ny = gy + gh * (1 - powerVal);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(gx - 3, ny - 2.5, gw + 6, 5);
+    ctx.strokeRect(gx - 3, ny - 2.5, gw + 6, 5);
+
+    // Live target readout badge cleanly centered at bottom of power housing
+    ctx.fillStyle = summary.overStern
+      ? '#CC1E1E'
+      : summary.isTeeter
+        ? '#D97706'
+        : summary.points > 0
+          ? '#005C55'
+          : '#334155';
+    roundRectPath(ctx, hx + 5, hy + hh - 26, hw - 10, 20, 6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '900 8.5px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(summary.label, hcx, hy + hh - 16, hw - 16);
+
+    ctx.restore();
+  }
+
   drawBannersAndPrompts(ctx, match, timeSec) {
     const W = this.w;
     const H = this.h;
     const cx = W / 2;
     const bannerY = this.layout.bannerY;
 
-    // Round Intro or Round Scoring banner (sized cleanly to clear iceberg)
+    // Round Intro or Round Scoring banner (sized cleanly to clear Condition dial & iceberg)
     if (match.state === STATES.ROUND_INTRO || match.state === STATES.ROUND_SCORING) {
       const lines = match.bannerText.split('\n');
       const bw =
@@ -2602,16 +2934,16 @@ export class Renderer {
         ctx.font = `900 ${this.isPortrait ? 14.5 : 16.5}px system-ui, sans-serif`;
         ctx.fillText(lines[0], cx, bannerY + bh / 2, bw - 20);
       } else {
-        ctx.font = `900 ${this.isPortrait ? 20 : 22}px system-ui, sans-serif`;
+        ctx.font = `900 ${this.isPortrait ? 18 : 20}px system-ui, sans-serif`;
         ctx.fillText(lines[0], cx, bannerY + 23, bw - 20);
         ctx.fillStyle = '#1E2B3A';
-        ctx.font = `800 ${this.isPortrait ? 16 : 18}px system-ui, sans-serif`;
+        ctx.font = `800 ${this.isPortrait ? 15.5 : 17.5}px system-ui, sans-serif`;
         ctx.fillText(lines[1], cx, bannerY + 50, bw - 20);
       }
       ctx.restore();
     }
 
-    // Multiplier elf sign ("Double Points, Baby!" / "Triple Points, Daddy-O") during entrance & grab
+    // Multiplier elf sign ("Double Points, Baby!" / "Triple Points, Daddy-O!") during entrance & grab
     const activeElf = match.elves.find((e) => e.id === match.activeElfId);
     if (
       activeElf &&
@@ -2621,7 +2953,7 @@ export class Renderer {
     ) {
       const signText = MULTIPLIER_SIGNS[activeElf.multiplier] || `${activeElf.multiplier}X POINTS!`;
       const mw = this.layout.multBannerW;
-      const my = bannerY + 8;
+      const my = bannerY + 4;
       ctx.save();
       ctx.fillStyle = PALETTE.multiplierYellow;
       ctx.strokeStyle = PALETTE.outline;
@@ -2637,9 +2969,10 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Clear 3-step action callout pill near bottom during PLAYER_AIM_AND_LAUNCH
-    const pillY = H - 46;
-    const pillW = Math.min(400, W - 36);
+    // Slim, crisp 3-step action callout pill at very bottom (leaves slingshot elf & thrower 100% clear)
+    const pillH = 26;
+    const pillY = H - pillH - 8;
+    const pillW = Math.min(390, W - 36);
     const touchCopy = this.isPortrait || this.isTouch;
 
     if (match.state === STATES.PLAYER_AIM_AND_LAUNCH) {
@@ -2651,28 +2984,28 @@ export class Renderer {
             : 'DINGLE IS AIMING…';
       } else if (match.aimStep === AIM_STEPS.GRAB) {
         const who = match.activePlayer === 'santa' ? 'SANTA' : 'DINGLE';
-        prompt = touchCopy ? `${who}: TAP TO GRAB ELF` : `${who}: CLICK ELF OR SPACE TO GRAB`;
+        prompt = touchCopy ? `1/3 ${who}: TAP TO GRAB ELF` : `1/3 ${who}: CLICK OR SPACE TO GRAB`;
       } else if (match.aimStep === AIM_STEPS.AIM) {
-        prompt = touchCopy ? 'TAP TO LOCK AIM' : 'CLICK OR PRESS SPACE TO LOCK AIM';
+        prompt = touchCopy ? '2/3 TAP TO LOCK AIM' : '2/3 CLICK OR SPACE TO LOCK AIM';
       } else {
-        prompt = touchCopy ? 'TAP TO LAUNCH!' : 'CLICK OR PRESS SPACE TO LAUNCH!';
+        prompt = touchCopy ? '3/3 TAP TO LAUNCH!' : '3/3 CLICK OR SPACE TO LAUNCH!';
       }
 
       const pulse = 0.92 + 0.08 * Math.sin(timeSec * 6);
       ctx.save();
       ctx.globalAlpha = pulse;
-      ctx.fillStyle = 'rgba(26, 26, 26, 0.84)';
+      ctx.fillStyle = 'rgba(26, 26, 26, 0.88)';
       ctx.strokeStyle = isAiTurn(match) ? '#60A5FA' : '#FFE600';
       ctx.lineWidth = 2;
-      roundRectPath(ctx, cx - pillW / 2, pillY, pillW, 32, 16);
+      roundRectPath(ctx, cx - pillW / 2, pillY, pillW, pillH, 13);
       ctx.fill();
       ctx.stroke();
 
       ctx.fillStyle = isAiTurn(match) ? '#93C5FD' : '#FFE600';
-      ctx.font = '800 13px system-ui, sans-serif';
+      ctx.font = '800 12px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(prompt, cx, pillY + 16, pillW - 20);
+      ctx.fillText(prompt, cx, pillY + pillH / 2 + 0.5, pillW - 20);
       ctx.restore();
     } else if (
       match.statusMessage &&
@@ -2681,20 +3014,24 @@ export class Renderer {
         match.state === STATES.ROUND_SCORING ||
         (match.state === STATES.ELF_ENTRANCE && match.activeInterruption))
     ) {
-      const sw = Math.min(380, W - 36);
+      const sw = Math.min(410, W - 36);
+      const displayMsg =
+        match.state === STATES.TURN_RESOLUTION
+          ? `${match.statusMessage} • ${touchCopy ? 'Tap' : 'Click / Space'}`
+          : match.statusMessage;
       ctx.save();
-      ctx.fillStyle = 'rgba(26, 26, 26, 0.84)';
+      ctx.fillStyle = 'rgba(26, 26, 26, 0.88)';
       ctx.strokeStyle = '#FFFFFF';
       ctx.lineWidth = 2;
-      roundRectPath(ctx, cx - sw / 2, pillY, sw, 32, 16);
+      roundRectPath(ctx, cx - sw / 2, pillY, sw, pillH, 13);
       ctx.fill();
       ctx.stroke();
 
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = '800 13.5px system-ui, sans-serif';
+      ctx.font = '800 12.5px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(match.statusMessage, cx, pillY + 16, sw - 20);
+      ctx.fillText(displayMsg, cx, pillY + pillH / 2 + 0.5, sw - 20);
       ctx.restore();
     }
   }
@@ -2747,8 +3084,8 @@ export class Renderer {
       ctx.restore();
     }
 
-    // 2. Zoomed-in wooden scoring deck (y = 640..1200)
-    const yStart = 640;
+    // 2. Zoomed-in wooden scoring deck (y = 600..1200)
+    const yStart = 600;
     const pBL = projectZoneCamPoint(0, yStart, zoneCam);
     const pBR = projectZoneCamPoint(DECK_WIDTH, yStart, zoneCam);
     const pTL = projectZoneCamPoint(0, DECK_LENGTH, zoneCam);
@@ -2795,12 +3132,11 @@ export class Renderer {
       ctx.stroke();
     }
 
-    // High-contrast 100 / 200 / 300 / 400 scoring bands
+    // High-contrast authentic 100 / 200 / 300 scoring bands
     const zoneBands = [
       { y0: ZONE_BOUNDS.Z100, y1: ZONE_BOUNDS.Z200, color: 'rgba(255,255,255,0.10)', label: '100' },
-      { y0: ZONE_BOUNDS.Z200, y1: ZONE_BOUNDS.Z300, color: 'rgba(255,230,0,0.13)', label: '200' },
-      { y0: ZONE_BOUNDS.Z300, y1: ZONE_BOUNDS.Z400, color: 'rgba(255,140,0,0.18)', label: '300' },
-      { y0: ZONE_BOUNDS.Z400, y1: ZONE_BOUNDS.STERN, color: 'rgba(232,74,39,0.34)', label: '400' },
+      { y0: ZONE_BOUNDS.Z200, y1: ZONE_BOUNDS.Z300, color: 'rgba(255,230,0,0.14)', label: '200' },
+      { y0: ZONE_BOUNDS.Z300, y1: ZONE_BOUNDS.STERN, color: 'rgba(232,74,39,0.24)', label: '300' },
     ];
 
     for (const band of zoneBands) {
@@ -2820,7 +3156,7 @@ export class Renderer {
 
       // Bold white painted score line
       ctx.strokeStyle = '#FFFFFF';
-      ctx.lineWidth = band.label === '400' ? 3 : 2.5;
+      ctx.lineWidth = band.label === '300' ? 3 : 2.5;
       ctx.beginPath();
       ctx.moveTo(bl0.screenX, bl0.screenY);
       ctx.lineTo(br0.screenX, br0.screenY);
@@ -2831,12 +3167,15 @@ export class Renderer {
       const midY = (band.y0 + band.y1) * 0.5;
       const mid = projectZoneCamPoint(DECK_WIDTH * 0.5, midY, zoneCam);
       const side = projectZoneCamPoint(24, midY, zoneCam);
-      const centerSize = clamp(Math.floor(bandH * 0.62), 11, 26);
+      const centerSize = clamp(Math.floor(bandH * 0.56), 14, 28);
 
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.font = `900 ${centerSize}px system-ui, sans-serif`;
-      ctx.fillStyle = band.label === '400' ? '#FFFDF5' : 'rgba(255, 255, 255, 0.88)';
+      ctx.strokeStyle = 'rgba(26, 26, 26, 0.45)';
+      ctx.lineWidth = 2.5;
+      ctx.strokeText(band.label, mid.screenX, mid.screenY);
+      ctx.fillStyle = '#FFFFFF';
       ctx.fillText(band.label, mid.screenX, mid.screenY);
 
       ctx.font = '800 10.5px system-ui, sans-serif';
@@ -2941,9 +3280,9 @@ export class Renderer {
     ctx.closePath();
     ctx.stroke();
 
-    // 4. Zoomed-in Elves inside the Scoring Zone Cam (y >= 620)
+    // 4. Zoomed-in Elves inside the Scoring Zone Cam (y >= 585)
     const zoneElves = match.elves
-      .filter((e) => e.status !== 'removed' && (e.y >= 620 || e.status === 'shark_out'))
+      .filter((e) => e.status !== 'removed' && (e.y >= 585 || e.status === 'shark_out'))
       .slice()
       .sort((a, b) => b.y - a.y);
 
@@ -3013,8 +3352,8 @@ export class Renderer {
     // Incoming elf indicator at bottom edge of Zone Cam while elf slides up from launch deck
     if (match.state === STATES.PHYSICS_SIMULATION) {
       const active = match.elves.find((e) => e.id === match.activeElfId);
-      if (active && active.status === 'on_deck' && active.y < 620) {
-        const pIn = projectZoneCamPoint(clamp(active.x, 12, DECK_WIDTH - 12), 652, zoneCam);
+      if (active && active.status === 'on_deck' && active.y < 585) {
+        const pIn = projectZoneCamPoint(clamp(active.x, 12, DECK_WIDTH - 12), 612, zoneCam);
         const color = active.ownerId === 'santa' ? PALETTE.santaBriefs : PALETTE.dingleBriefs;
         ctx.fillStyle = color;
         ctx.strokeStyle = '#FFFFFF';

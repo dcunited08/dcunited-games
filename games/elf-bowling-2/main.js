@@ -386,7 +386,7 @@ canvas.addEventListener('pointerdown', (ev) => {
     return;
   }
 
-  // 2. Iceberg Bonus Mini-Game hitboxes (isolated so near-misses never misfire deck shots)
+  // 2. Iceberg Bonus Mini-Game hitboxes (isolated during active play so near-misses never misfire shots)
   const bonusRecipient = getIcebergBonusRecipient(match);
   if (bonusRecipient) {
     const icePt = renderer.toIcebergCoords(x, y);
@@ -399,10 +399,15 @@ canvas.addEventListener('pointerdown', (ev) => {
       syncUI();
       return;
     }
-    if (isInIcebergZone(icePt.x, icePt.y)) return;
+    if (
+      match.state !== STATES.TURN_RESOLUTION &&
+      isInIcebergZone(icePt.x, icePt.y)
+    ) {
+      return;
+    }
   }
 
-  // 3. Deck launch action
+  // 3. Deck launch / smooth tap-to-continue action
   triggerPrimaryAction();
 });
 
@@ -431,8 +436,13 @@ window.addEventListener('keydown', (ev) => {
     }
   }
 
-  if (ev.code === 'Space') {
-    if (ev.target && ev.target.closest('button, input, a, label')) return;
+  if (ev.code === 'Space' || ev.code === 'Enter') {
+    if (ev.target && ev.target.closest('input, a, label')) return;
+    if (ev.code === 'Enter' && ev.target && ev.target.closest('button')) return;
+    if (ev.code === 'Space' && ev.target && ev.target.closest('button') && ev.target !== actionBtn) {
+      // Prevent lingering focus on Mute/Rules/Mode buttons from hijacking Space gameplay
+      ev.target.blur();
+    }
     ev.preventDefault();
     triggerPrimaryAction();
   }
@@ -446,47 +456,76 @@ window.addEventListener('blur', () => {
   sound.stopSlide();
 });
 
-btn1p.addEventListener('click', () => beginMode('1p'));
-btn2p.addEventListener('click', () => beginMode('2p'));
+btn1p.addEventListener('click', () => {
+  btn1p.blur();
+  beginMode('1p');
+});
+btn2p.addEventListener('click', () => {
+  btn2p.blur();
+  beginMode('2p');
+});
 btnRules.addEventListener('click', () => {
   sound.stopSlide();
   rulesOverlay.hidden = false;
 });
 if (btnRulesTop) {
   btnRulesTop.addEventListener('click', () => {
+    btnRulesTop.blur();
     sound.stopSlide();
     rulesOverlay.hidden = false;
   });
 }
 btnCloseRules.addEventListener('click', () => {
+  btnCloseRules.blur();
   rulesOverlay.hidden = true;
 });
 if (btnQuitRules) {
-  btnQuitRules.addEventListener('click', returnToTitle);
+  btnQuitRules.addEventListener('click', () => {
+    btnQuitRules.blur();
+    returnToTitle();
+  });
 }
 btnHeads.addEventListener('click', () => {
+  btnHeads.blur();
   sound.unlock();
   sound.playCoinToss();
   chooseCoinTossCall(match, 'heads');
   syncUI();
 });
 btnTails.addEventListener('click', () => {
+  btnTails.blur();
   sound.unlock();
   sound.playCoinToss();
   chooseCoinTossCall(match, 'tails');
   syncUI();
 });
 btnCoinPlay.addEventListener('click', () => {
+  btnCoinPlay.blur();
   sound.unlock();
   confirmCoinToss(match);
   resetIcebergForRound(iceberg);
   syncUI();
 });
-btnOver1p.addEventListener('click', () => beginMode('1p'));
-btnOver2p.addEventListener('click', () => beginMode('2p'));
-btnTitle.addEventListener('click', returnToTitle);
-actionBtn.addEventListener('click', triggerPrimaryAction);
-muteBtn.addEventListener('click', toggleMute);
+btnOver1p.addEventListener('click', () => {
+  btnOver1p.blur();
+  beginMode('1p');
+});
+btnOver2p.addEventListener('click', () => {
+  btnOver2p.blur();
+  beginMode('2p');
+});
+btnTitle.addEventListener('click', () => {
+  btnTitle.blur();
+  returnToTitle();
+});
+actionBtn.addEventListener('click', () => {
+  actionBtn.blur();
+  triggerPrimaryAction();
+});
+muteBtn.addEventListener('click', () => {
+  muteBtn.blur();
+  toggleMute();
+});
 
 chaosToggle.addEventListener('change', () => {
   match.classicChaos = chaosToggle.checked;

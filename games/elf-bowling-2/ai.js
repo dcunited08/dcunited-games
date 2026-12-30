@@ -98,7 +98,7 @@ export function planDingleShot({
     // Extra momentum behind target to knock Santa overboard or off the stern
     basePower = clamp(powerForTargetY(target.y + 135), 0.72, 0.96);
   } else {
-    const targetY = 985 + rng() * 135; // 200-300 sweet spot
+    const targetY = 910 + rng() * 210; // 200-300 sweet spot
     const targetX = 115 + rng() * 70;
     const dy = targetY - LAUNCH_Y;
     baseAim = ((targetX - LAUNCH_X) / 135) * (970 / dy) + stormCompensation;

@@ -31,22 +31,22 @@ test('deck and physics constants match VISUAL_SPEC and PRD', () => {
   assert.equal(FIXED_DT, 1 / 60);
 });
 
-test('zone scoring boundaries match PRD percentages of 1200-unit deck', () => {
+test('zone scoring boundaries match authentic 100/200/300 bands of 1200-unit deck', () => {
   assert.equal(getZonePoints(-10), 0);
   assert.equal(getZonePoints(0), 0);
-  assert.equal(getZonePoints(743.9), 0);
-  assert.equal(getZonePoints(744), 100);
-  assert.equal(getZonePoints(923.9), 100);
-  assert.equal(getZonePoints(924), 200);
-  assert.equal(getZonePoints(1067.9), 200);
-  assert.equal(getZonePoints(1068), 300);
-  assert.equal(getZonePoints(1163.9), 300);
-  assert.equal(getZonePoints(1164), 400);
-  assert.equal(getZonePoints(1200), 400);
+  assert.equal(getZonePoints(659.9), 0);
+  assert.equal(getZonePoints(660), 100);
+  assert.equal(getZonePoints(863.9), 100);
+  assert.equal(getZonePoints(864), 200);
+  assert.equal(getZonePoints(1043.9), 200);
+  assert.equal(getZonePoints(1044), 300);
+  assert.equal(getZonePoints(1151.9), 300);
+  assert.equal(getZonePoints(1152), 300);
+  assert.equal(getZonePoints(1200), 300);
   assert.equal(getZonePoints(1200.1), 0);
 
-  assert.equal(isTeeterZone(1163.9), false);
-  assert.equal(isTeeterZone(1164), true);
+  assert.equal(isTeeterZone(1151.9), false);
+  assert.equal(isTeeterZone(1152), true);
   assert.equal(isTeeterZone(1200), true);
   assert.equal(isTeeterZone(1201), false);
 });
@@ -57,6 +57,9 @@ test('Storm Meter amplitude and angular frequency escalate across Rounds 1, 2, 3
   const t3 = getStormTier(3);
   const t4 = getStormTier(4); // sudden death uses storm tier 3
 
+  assert.equal(t1.name, 'Calm');
+  assert.equal(t2.name, 'Rough');
+  assert.equal(t3.name, 'Stormy');
   assert.equal(t1.amplitude, 0.12);
   assert.equal(t2.amplitude, 0.28);
   assert.equal(t3.amplitude, 0.48);
@@ -94,7 +97,7 @@ test('sliding friction stops a launched elf cleanly in the scoring zone', () => 
   assert.equal(elf.status, 'on_deck');
   assert.equal(elf.vx, 0);
   assert.equal(elf.vy, 0);
-  assert.ok(elf.y >= 744 && elf.y <= 1200, `Expected elf to land in scoring zone, got y=${elf.y}`);
+  assert.ok(elf.y >= 660 && elf.y <= 1200, `Expected elf to land in scoring zone, got y=${elf.y}`);
 });
 
 test('Storm Meter curves shots more aggressively in Round 3 than Round 1', () => {
@@ -162,7 +165,7 @@ test('elves exiting left or right bounds trigger side_fall and transition to rem
   assert.equal(rightElf.status, 'removed');
 });
 
-test('elves crossing stern edge (>1200) trigger shark_out and teetering triggers on 400 edge', () => {
+test('elves crossing stern edge (>1200) trigger shark_out and teetering triggers on 300 stern edge', () => {
   const teeterElf = createElf({ id: 1, ownerId: 'santa', x: 150, y: 1180 });
   const sharkElf = createElf({ id: 2, ownerId: 'dingle', x: 150, y: 1199 });
   sharkElf.vy = 180;
@@ -184,11 +187,14 @@ test('projectDeckPoint and projectMinimapPoint give readable scoring-zone height
   assert.equal(p.screenX, 400);
   assert.ok(p.screenY >= 520 && p.screenY <= 580, `Launch line should sit near bottom, got ${p.screenY}`);
 
-  // Scoring zone (Z100=744 to STERN=1200) must have generous readable height (>= 35px) at camY=0
-  const p100 = projectDeckPoint(150, 744, 0, 800, 600);
+  // Scoring zone (Z100=660 to STERN=1200) and far 300 band (1044..1200) must have crisp readable height at camY=0
+  const p100 = projectDeckPoint(150, 660, 0, 800, 600);
+  const p300 = projectDeckPoint(150, 1044, 0, 800, 600);
   const pStern = projectDeckPoint(150, 1200, 0, 800, 600);
   const scoringSpan = p100.screenY - pStern.screenY;
-  assert.ok(scoringSpan >= 35, `Expected scoring zone vertical span >= 35px, got ${scoringSpan.toFixed(1)}px`);
+  const band300Span = p300.screenY - pStern.screenY;
+  assert.ok(scoringSpan >= 50, `Expected scoring zone vertical span >= 50px, got ${scoringSpan.toFixed(1)}px`);
+  assert.ok(band300Span >= 11, `Expected 300 band height >= 11px at launch view, got ${band300Span.toFixed(1)}px`);
   assert.ok(pStern.screenY > 300, `Stern should sit below the y=300 ocean horizon, got ${pStern.screenY}`);
 
   // Near-camera clamp prevents division by zero or negative z

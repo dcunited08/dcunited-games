@@ -12,11 +12,11 @@ export const LAUNCH_X = DECK_WIDTH / 2;
 export const LAUNCH_Y = 30;
 
 export const ZONE_BOUNDS = {
-  Z100: DECK_LENGTH * 0.62, // 744
-  Z200: DECK_LENGTH * 0.77, // 924
-  Z300: DECK_LENGTH * 0.89, // 1068
-  Z400: DECK_LENGTH * 0.97, // 1164
-  STERN: DECK_LENGTH,       // 1200
+  Z100: DECK_LENGTH * 0.55,   // 660
+  Z200: DECK_LENGTH * 0.72,   // 864
+  Z300: DECK_LENGTH * 0.87,   // 1044
+  TEETER: DECK_LENGTH * 0.96, // 1152 (far stern lip inside the 300 zone)
+  STERN: DECK_LENGTH,         // 1200
 };
 
 export const FRICTION_ACCEL = 220;
@@ -48,8 +48,8 @@ export const STORM_TIERS = {
   },
   3: {
     tier: 3,
-    name: 'Storm',
-    label: 'Condition Storm',
+    name: 'Stormy',
+    label: 'Condition Stormy',
     amplitude: 0.48,
     period: 1.9,
     omega: (2 * Math.PI) / 1.9,
@@ -79,12 +79,11 @@ export function getZonePoints(y) {
   if (y < ZONE_BOUNDS.Z100 || y > ZONE_BOUNDS.STERN) return 0;
   if (y < ZONE_BOUNDS.Z200) return 100;
   if (y < ZONE_BOUNDS.Z300) return 200;
-  if (y < ZONE_BOUNDS.Z400) return 300;
-  return 400;
+  return 300;
 }
 
 export function isTeeterZone(y) {
-  return y >= ZONE_BOUNDS.Z400 && y <= ZONE_BOUNDS.STERN;
+  return y >= ZONE_BOUNDS.TEETER && y <= ZONE_BOUNDS.STERN;
 }
 
 export function createElf({
@@ -107,6 +106,7 @@ export function createElf({
     multiplier,
     variant,
     animTimer: 0,
+    dizzyTimer: 0,
     fallSide: 0,
     fallVx: 0,
     fallVy: 0,
@@ -295,18 +295,18 @@ export function stepPhysics(elves, { round = 1, stormTime = 0, dt = FIXED_DT } =
   return { collisions, events, allStopped, anyAnimating };
 }
 
-// Elevated camera-follow perspective projection tuned so 100-400 scoring zones
-// stay tall and legible from the launch line while clearing the left minimap.
+// Elevated camera-follow perspective projection tuned so 100-300 scoring zones
+// stay tall and legible from the launch line while clearing the left minimap and Condition dial.
 export function projectDeckPoint(x, y, camY, canvasW, canvasH) {
-  const horizonY = canvasH * 0.35;
-  const focal = 620;
-  const camHeight = 350;
-  const z = (y - camY) + 620;
+  const horizonY = canvasH * 0.295;
+  const focal = 640;
+  const camHeight = 374;
+  const z = (y - camY) + 640;
 
   const safeZ = Math.max(40, z);
   const scale = focal / safeZ;
 
-  const screenX = (canvasW * 0.50) + (x - 150) * scale * 1.90;
+  const screenX = (canvasW * 0.50) + (x - 150) * scale * 1.88;
   const screenY = horizonY + (camHeight * scale);
 
   return { screenX, screenY, scale };
