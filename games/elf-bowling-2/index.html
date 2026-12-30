@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="../shared.css">
 <style>
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
   body {
     background: var(--bg);
     color: var(--text);
@@ -42,13 +42,13 @@
   }
   #action, .help { order: 2; }
   @media (min-aspect-ratio: 4/3) {
-    body { flex-direction: row; align-items: stretch; justify-content: center; gap: 24px; }
+    body { flex-direction: row; align-items: stretch; justify-content: center; gap: 20px; }
     .panel {
       display: flex;
       flex-direction: column;
       justify-content: center;
       gap: 10px;
-      width: min(300px, 30vw);
+      width: min(290px, 29vw);
       flex: none;
       overflow-y: auto;
     }
@@ -58,7 +58,7 @@
   @media (max-height: 520px) {
     body {
       padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
-      gap: 6px;
+      gap: 8px;
     }
     .panel { gap: 6px; }
   }
@@ -90,7 +90,7 @@
     <span>vs. Dingle <b id="hud-record">0–0</b></span>
   </div>
   <button id="action" type="button">Start 1-Player Match</button>
-  <p class="help" id="help-copy">Elves in Paradise! Click or press Space to <b>Grab</b>, <b>Lock Aim</b>, and <b>Launch</b>. Pop balloons &amp; penguins on the right iceberg for bonus points — and press <b>M</b> to toggle sound!</p>
+  <p class="help" id="help-copy">Elves in Paradise! Tap/click the deck or press Space in 3 beats: <b>Grab</b> → <b>Aim</b> → <b>Power</b>. Pop balloons &amp; penguins on the right iceberg for bonus points — and press <b>M</b> to toggle sound!</p>
 </div>
 
 <div class="board-area">
@@ -137,10 +137,10 @@
         <h2>Rules &amp; Settings</h2>
         <ul class="rules-list">
           <li><b>Elf Flip Coin Toss:</b> Call Heads or Tails before Round 1. The winner gets the strategic last-throw ("hammer") advantage!</li>
-          <li><b>3 Rounds, 4 Throws Each:</b> Alternate launching elves down the deck. Every surviving elf scores at round end!</li>
-          <li><b>Multipliers:</b> Yellow-briefs <b>2x</b> / <b>3x</b> elves score up to <code>1,200</code> pts on the <code>400</code> stern edge!</li>
+          <li><b>3 Rounds, 4 Throws Each:</b> Alternate launching elves into the <code>100</code> / <code>200</code> / <code>300</code> zones (past <code>300</code> is Overboard!). Every surviving elf scores at round end.</li>
+          <li><b>Multipliers:</b> Yellow-trunks <b>2x</b> / <b>3x</b> elves score up to <code>900</code> pts on the <code>300</code> stern edge!</li>
           <li><b>Iceberg Mini-Game:</b> Click balloons (<code>+25</code>), penguins (<code>+50</code> / <code>+100</code> headshot), or the 3-hit weak spot (<code>+150</code>)!</li>
-          <li><b>Slapstick Gags:</b> Click/Space skips pre-launch idle gags. Watch out for elevator snags &amp; falling Moai statues!</li>
+          <li><b>Slapstick Gags:</b> Click/Space skips pre-launch idle gags. Watch out for manhole elevator snags &amp; falling Moai statues!</li>
         </ul>
         <div class="settings-box">
           <label class="setting-row">

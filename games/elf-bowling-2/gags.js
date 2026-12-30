@@ -10,7 +10,7 @@ export const DEFAULT_GAGS = {
   },
   multiplier_signs: {
     '2': 'Double Points, Baby!',
-    '3': 'Triple Points, Daddy-O',
+    '3': 'Triple Points, Daddy-O!',
   },
   protest_signs: [
     'I SURVIVED ELF BOWLING 1999',
@@ -137,11 +137,9 @@ export const DEFAULT_GAGS = {
     ],
     score_300: [
       "Look at me, I'm on 3!",
-      'Oh yeah, baby!',
-    ],
-    score_400: [
-      "400! Don't push me!",
+      "300! Don't push me!",
       'Whoa! Watch the sharks!',
+      'Oh yeah, baby!',
     ],
     rare_fart_gag: {
       probability: 0.12,
@@ -235,8 +233,7 @@ export function pickLandingReaction(gagsData = DEFAULT_GAGS, zonePoints = 0, rng
   }
 
   let pool;
-  if (zonePoints >= 400) pool = reactions.score_400;
-  else if (zonePoints >= 300) pool = reactions.score_300;
+  if (zonePoints >= 300) pool = reactions.score_300;
   else if (zonePoints >= 100) pool = reactions.score_100_200;
   else pool = reactions.short;
 

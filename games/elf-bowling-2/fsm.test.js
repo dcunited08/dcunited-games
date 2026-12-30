@@ -270,7 +270,7 @@ test('Elf Flip coin toss animates seesaw and assigns Round 1 second-throw hammer
   assert.equal(m2.activePlayer, 'santa');
 });
 
-test('multiplier elves spawn up to 1 per player per round (disabled in sudden death) and score up to 1200', () => {
+test('multiplier elves spawn up to 1 per player per round (disabled in sudden death) and score up to 900', () => {
   // Deterministic rng: < 0.6 spawns, < 0.7 gives 2x, >= 0.7 gives 3x
   const seq = [0.2, 0.5, 0.1, 0.3, 0.85, 0.9];
   let idx = 0;
@@ -285,7 +285,7 @@ test('multiplier elves spawn up to 1 per player per round (disabled in sudden de
   assert.equal(sdPlan.santa, null);
   assert.equal(sdPlan.dingle, null);
 
-  // Verify 3x yellow-briefs elf owned by Dingle on 400 edge awards 1200 to Dingle (not Santa)
+  // Verify 3x yellow-trunks elf owned by Dingle on 300 stern edge awards 900 to Dingle (not Santa)
   const m = createMatchState();
   startMatch(m, '2p', 'dingle');
   m.throwsLeft.santa = 0;
@@ -303,6 +303,7 @@ test('multiplier elves spawn up to 1 per player per round (disabled in sudden de
       multiplier: 3,
       variant: 'standard',
       animTimer: 0,
+      dizzyTimer: 0,
       fallSide: 0,
       fallVx: 0,
       fallVy: 0,
@@ -311,10 +312,11 @@ test('multiplier elves spawn up to 1 per player per round (disabled in sudden de
     },
   ];
   m.state = STATES.TURN_RESOLUTION;
-  m.stateTimer = 0.95;
+  m.stateTimer = 0.9;
   tickMatch(m, 0.1, () => 0.9); // enters ROUND_SCORING
-  tickMatch(m, 0.1, () => 0.9); // awards 400 * 3 = 1200 to dingle
-  assert.equal(m.scores.dingle, 1200);
+  assert.equal(m.bannerText, 'THE ROUND IS COMPLETE\nNOW SCORING');
+  tickMatch(m, 0.1, () => 0.9); // awards 300 * 3 = 900 to dingle
+  assert.equal(m.scores.dingle, 900);
   assert.equal(m.scores.santa, 0);
 });
 

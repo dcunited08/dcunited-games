@@ -12,11 +12,11 @@ export const PORTRAIT_H = 720;
 export const LANDSCAPE_HUD_RECTS = {
   minimapOuter: { x: 8, y: 6, w: 76, h: 450 },
   minimapDeck: { x: 18, y: 24, w: 56, h: 414 },
-  pod: { x: 672, y: 12, w: 120, h: 198 },
-  quitBtn: { x: 686, y: 24, w: 92, h: 24 },
-  helpBtn: { x: 686, y: 54, w: 92, h: 24 },
-  soundBtn: { x: 686, y: 84, w: 92, h: 24 },
-  compass: { cx: 732, cy: 158, r: 36 },
+  pod: { x: 670, y: 10, w: 122, h: 212 },
+  quitBtn: { x: 681, y: 20, w: 100, h: 27 },
+  helpBtn: { x: 681, y: 52, w: 100, h: 27 },
+  soundBtn: { x: 681, y: 84, w: 100, h: 27 },
+  compass: { cx: 731, cy: 168, r: 36 },
 };
 
 // In portrait split-screen mode, top-bar HTML handles Rules/Sound/Quit and the upper
@@ -52,14 +52,14 @@ export function getViewportLayout(isPortrait) {
       hud: PORTRAIT_HUD_RECTS,
       split: PORTRAIT_SPLIT,
       ship: null,
-      storm: { cx: 56, tuckedY: 368, shownY: 398, r: 34 },
+      storm: { cx: 56, tuckedY: 382, shownY: 382, r: 34, mountY: 328 },
       iceberg: { tx: -36, ty: 176, scale: 0.85 },
       bannerY: 342,
       scoringBannerW: 344,
       introBannerW: 300,
       multBannerW: 332,
       trees: { leftX: 54, rightX: 486, baseY: 706, scale: 0.72 },
-      thrower: { santaX: 150, dingleX: 390, baseY: 710, scale: 0.78 },
+      thrower: { santaX: 150, dingleX: 390, baseY: 696, scale: 0.78 },
     };
   }
 
@@ -70,28 +70,28 @@ export function getViewportLayout(isPortrait) {
     hud: LANDSCAPE_HUD_RECTS,
     split: null,
     ship: { cx: 400, yOffset: 0, scale: 1.0 },
-    storm: { cx: 400, tuckedY: 128, shownY: 258, r: 45 },
+    storm: { cx: 400, tuckedY: 246, shownY: 246, r: 40, mountY: 194 },
     iceberg: { tx: 0, ty: 0, scale: 1.0 },
-    bannerY: 210,
+    bannerY: 306,
     scoringBannerW: 380,
     introBannerW: 320,
-    multBannerW: 350,
+    multBannerW: 360,
     trees: { leftX: 112, rightX: 688, baseY: 576, scale: 1.0 },
-    thrower: { santaX: 252, dingleX: 548, baseY: 595, scale: 1.0 },
+    thrower: { santaX: 252, dingleX: 548, baseY: 582, scale: 1.0 },
   };
 }
 
-// Projects logical deck coordinates (x in [0..300], y around [660..1200+]) into the
+// Projects logical deck coordinates (x in [0..300], y around [600..1200+]) into the
 // zoomed-in upper Scoring Zone Cam on portrait phones with gentle overhead perspective.
 export function projectZoneCamPoint(x, y, zoneCam = PORTRAIT_SPLIT.zoneCam) {
-  const yMin = 660;
+  const yMin = 600;
   const yMax = DECK_LENGTH;
   const topY = zoneCam.y + 38;
   const bottomY = zoneCam.y + zoneCam.h - 12;
   const t = (y - yMin) / (yMax - yMin);
 
   const clampedT = Math.max(-0.25, Math.min(1.2, t));
-  const halfW = 224 - clampedT * 38; // 448px wide at bottom -> 372px wide at 400 stern
+  const halfW = 224 - clampedT * 38; // 448px wide at bottom -> 372px wide at 300 stern
   const screenX = zoneCam.x + zoneCam.w * 0.5 + ((x - DECK_WIDTH / 2) / (DECK_WIDTH / 2)) * halfW;
   const screenY = bottomY - t * (bottomY - topY);
   const scale = Math.max(0.75, 1.22 - clampedT * 0.27);
