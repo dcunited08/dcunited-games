@@ -89,8 +89,8 @@ test('Mosaic icon assets and web manifest exist with expected dimensions', () =>
   assert.deepEqual(pngDimensions('icons/icon-512.png'), { width: 512, height: 512 });
 
   const manifest = JSON.parse(read('manifest.webmanifest'));
-  assert.equal(manifest.name, 'dcunited games');
-  assert.equal(manifest.short_name, 'dcunited');
+  assert.equal(manifest.name, 'DC United 08 Games');
+  assert.equal(manifest.short_name, 'DC United 08 Games');
   assert.equal(manifest.theme_color.toLowerCase(), '#005c55');
   assert.equal(manifest.background_color.toLowerCase(), '#f4fbf8');
   assert.ok(manifest.icons.some((i) => i.src === 'icons/icon-192.png' && i.sizes === '192x192'));
@@ -98,11 +98,12 @@ test('Mosaic icon assets and web manifest exist with expected dimensions', () =>
 });
 
 test('home page wires Mosaic favicon, iOS apple-touch-icon, theme-color, and web manifest', () => {
+  assert.match(home, /<title>DC United 08 Games<\/title>/);
   assert.match(home, /<link rel="icon" type="image\/svg\+xml" href="icons\/favicon\.svg">/);
   assert.match(home, /<link rel="apple-touch-icon" sizes="180x180" href="icons\/apple-touch-icon\.png">/);
   assert.match(home, /<link rel="manifest" href="manifest\.webmanifest">/);
   assert.match(home, /<meta name="theme-color" content="#005c55">/);
-  assert.match(home, /<meta name="apple-mobile-web-app-title" content="dcunited">/);
+  assert.match(home, /<meta name="apple-mobile-web-app-title" content="DC United 08 Games">/);
 });
 
 const logicDir = path.join(gamesDir, 'logic');

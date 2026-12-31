@@ -1,6 +1,6 @@
 {
-  "name": "dcunited games",
-  "short_name": "dcunited",
+  "name": "DC United 08 Games",
+  "short_name": "DC United 08 Games",
   "description": "Games that run in the browser. No installs, just play.",
   "start_url": "./",
   "display": "standalone",
