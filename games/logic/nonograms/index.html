@@ -22,7 +22,8 @@
   .puzzle-sub { font-size: 11px; font-weight: 500; color: var(--muted); line-height: 1; }
   .puzzle-btn.solved { color: var(--text); }
 
-  .ng-wrap { width: 100%; display: flex; justify-content: center; }
+  body { touch-action: manipulation; }
+  .ng-wrap { width: 100%; display: flex; justify-content: center; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   .ng {
     --cell: min(44px, calc((min(100vw, 760px) - 40px) / (var(--n) + var(--kr) * 0.55)), calc((100vh - 380px) / (var(--n) + var(--kc) * 0.72)));
     --cell: min(44px, calc((min(100vw, 760px) - 40px) / (var(--n) + var(--kr) * 0.55)), calc((100dvh - 380px) / (var(--n) + var(--kc) * 0.72)));
@@ -33,6 +34,14 @@
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .ng .cell, .ng .clue {
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
     -webkit-tap-highlight-color: transparent;
   }
   .corner { grid-row: 1; grid-column: 1; }
@@ -354,14 +363,28 @@
     paint();
   }
 
+  // Prevent iPadOS Safari's long-press magnifying loupe / zoom (especially with Apple Pencil)
+  // and accidental selection or pinch/double-tap zoom on the board while keeping pointer events active.
+  const stopDefault = (e) => e.preventDefault();
+  board.addEventListener('touchstart', stopDefault, { passive: false });
+  board.addEventListener('touchmove', stopDefault, { passive: false });
+  board.addEventListener('touchend', stopDefault, { passive: false });
+  board.addEventListener('gesturestart', stopDefault);
+  board.addEventListener('gesturechange', stopDefault);
+  board.addEventListener('selectstart', stopDefault);
+  board.addEventListener('dragstart', stopDefault);
+  board.addEventListener('contextmenu', stopDefault);
+
   board.addEventListener('pointerdown', (e) => {
-    if (solved || (e.button !== 0 && e.button !== 2)) return;
+    if (e.button !== 0 && e.button !== 2) return;
+    e.preventDefault();
+    if (solved || drag) return;
     const rc = cellAt(e.clientX, e.clientY);
     if (!rc) return;
-    e.preventDefault();
+    try { board.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
     const activeTool = e.button === 2 ? 'cross' : tool;
     const action = Logic.dragAction(state.cells[rc.r][rc.c], activeTool);
-    drag = { start: rc, action, base: state };
+    drag = { start: rc, action, base: state, pointerId: e.pointerId };
     setHover(rc);
     commit(Logic.dragPaint(drag.base, Logic.lineCells(rc, rc), action));
   });
@@ -369,6 +392,7 @@
   board.addEventListener('pointermove', (e) => {
     const rc = cellAt(e.clientX, e.clientY);
     if (!drag) { if (e.pointerType === 'mouse') setHover(rc); return; }
+    if (e.pointerId !== drag.pointerId) return;
     if (!rc) return;
     setHover(rc);
     const cells = Logic.lineCells(drag.start, rc);
@@ -376,12 +400,13 @@
     showStatus(cells.length);
   });
 
-  function endDrag(cancel) {
-    if (!drag) return;
+  function endDrag(e, cancel) {
+    if (!drag || e.pointerId !== drag.pointerId) return;
     const d = drag;
     drag = null;
     if (cancel) { commit(d.base); setHover(null); showStatus(); return; }
     if (Logic.serialize(state) !== Logic.serialize(d.base)) {
+      if (!Logic.isSolved(state)) state = Logic.autoCrossCompleted(state, d.base);
       history.push(d.base.cells);
       persist();
       paint();
@@ -390,10 +415,9 @@
     setHover(null);
     showStatus();
   }
-  window.addEventListener('pointerup', () => endDrag(false));
-  window.addEventListener('pointercancel', () => endDrag(true));
+  window.addEventListener('pointerup', (e) => endDrag(e, false));
+  window.addEventListener('pointercancel', (e) => endDrag(e, true));
   board.addEventListener('pointerleave', (e) => { if (!drag && e.pointerType === 'mouse') setHover(null); });
-  board.addEventListener('contextmenu', (e) => e.preventDefault());
 
   function setTool(t) {
     tool = t;
@@ -433,8 +457,11 @@
     if (solved) return;
     const h = Logic.hintCell(state, Math.random);
     if (!h) return;
-    history.push(state.cells);
-    commit(Logic.applyTool(state, [h], h.value === 'filled' ? 'fill' : 'clear'));
+    const prev = state;
+    history.push(prev.cells);
+    let next = Logic.applyTool(prev, [h], h.value === 'filled' ? 'fill' : 'clear');
+    if (!Logic.isSolved(next)) next = Logic.autoCrossCompleted(next, prev);
+    commit(next);
     persist();
     const el = cellEls[h.r][h.c];
     el.classList.add('hl');
