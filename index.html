@@ -510,8 +510,8 @@
         <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/>
         <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>
       </svg>
-      <span class="summary-desktop" id="summary-desktop">7 games</span>
-      <span class="summary-mobile" id="summary-mobile">7 games</span>
+      <span class="summary-desktop" id="summary-desktop">8 games</span>
+      <span class="summary-mobile" id="summary-mobile">8 games</span>
     </span>
   </header>
 
@@ -543,7 +543,7 @@
           <button class="filter-chip" type="button" data-filter="board" aria-pressed="false">Board game</button>
           <button class="filter-chip" type="button" data-filter="puzzles" aria-pressed="false">Puzzles</button>
         </div>
-        <span id="game-count" class="game-count" aria-live="polite">Showing 7 games</span>
+        <span id="game-count" class="game-count" aria-live="polite">Showing 8 games</span>
       </div>
 
       <ul class="grid" id="games-grid">
@@ -804,6 +804,51 @@
         </li>
 
         <li data-category="puzzles">
+          <a class="game-card" href="games/nonograms/index.html" data-game-id="nonograms" data-game-name="Nonograms" data-best-key="dcunited-games.logic.nonograms.solved" data-best-style="solved">
+            <span class="preview">
+              <svg viewBox="0 0 120 80" aria-hidden="true">
+                <rect x="34" y="16" width="55" height="55" rx="3" fill="#FFFFFF" stroke="#161D1B" stroke-width="1.8"/>
+                <g fill="#005C55">
+                  <rect x="45" y="16" width="11" height="11"/><rect x="67" y="16" width="11" height="11"/>
+                  <rect x="34" y="27" width="55" height="11"/>
+                  <rect x="34" y="38" width="55" height="11"/>
+                  <rect x="45" y="49" width="33" height="11"/>
+                  <rect x="56" y="60" width="11" height="11"/>
+                </g>
+                <g stroke="#BDC9C6" stroke-width="1">
+                  <line x1="45" y1="16" x2="45" y2="71"/><line x1="56" y1="16" x2="56" y2="71"/><line x1="67" y1="16" x2="67" y2="71"/><line x1="78" y1="16" x2="78" y2="71"/>
+                  <line x1="34" y1="27" x2="89" y2="27"/><line x1="34" y1="38" x2="89" y2="38"/><line x1="34" y1="49" x2="89" y2="49"/><line x1="34" y1="60" x2="89" y2="60"/>
+                </g>
+                <rect x="34" y="16" width="55" height="55" rx="3" fill="none" stroke="#161D1B" stroke-width="1.8"/>
+                <g font-family="system-ui, sans-serif" font-size="7" font-weight="700" fill="#161D1B" text-anchor="middle">
+                  <text x="39.5" y="12">2</text><text x="50.5" y="12">4</text><text x="61.5" y="12">4</text><text x="72.5" y="12">4</text><text x="83.5" y="12">2</text>
+                </g>
+                <g font-family="system-ui, sans-serif" font-size="7" font-weight="700" fill="#161D1B" text-anchor="end">
+                  <text x="30" y="24">1 1</text><text x="30" y="35">5</text><text x="30" y="46">5</text><text x="30" y="57">3</text><text x="30" y="68">1</text>
+                </g>
+              </svg>
+            </span>
+            <span class="body">
+              <span class="card-head">
+                <span class="title-group">
+                  <span class="name">Nonograms</span>
+                  <span class="meta">Puzzles · 60 levels</span>
+                </span>
+                <span class="best" hidden></span>
+              </span>
+              <span class="desc">Fill the squares the numbers describe and a picture appears.</span>
+            </span>
+            <span class="card-foot">
+              <span class="played" hidden></span>
+              <span class="play">
+                <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 3.2v9.6a.6.6 0 0 0 .92.51l7.6-4.8a.6.6 0 0 0 0-1.02l-7.6-4.8A.6.6 0 0 0 4 3.2z"/></svg>
+                Play
+              </span>
+            </span>
+          </a>
+        </li>
+
+        <li data-category="puzzles">
           <a class="game-card" href="games/logic/index.html" data-game-id="logic" data-game-name="Logic puzzles" data-logic-hub="true" data-best-style="solved">
             <span class="preview">
               <svg viewBox="0 0 120 120" aria-hidden="true">
@@ -829,11 +874,11 @@
               <span class="card-head">
                 <span class="title-group">
                   <span class="name">Logic puzzles</span>
-                  <span class="meta">Puzzles · 14 games</span>
+                  <span class="meta">Puzzles · 13 games</span>
                 </span>
                 <span class="best" hidden></span>
               </span>
-              <span class="desc">Killer Sudoku, Nonograms, Star Battle and more.</span>
+              <span class="desc">Killer Sudoku, Star Battle, Nurikabe and more.</span>
             </span>
             <span class="card-foot">
               <span class="played" hidden></span>

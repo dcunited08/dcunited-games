@@ -215,3 +215,79 @@ test('autoCrossCompleted crosses newly completed lines after fixing an overfill 
   assert.equal(L.autoCrossCompleted(fullRow, empty), fullRow);
 });
 
+const SAMPLE_LIST = [
+  { id: 'easy-1', level: 'easy' },
+  { id: 'easy-2', level: 'easy' },
+  { id: 'easy-3', level: 'easy' },
+  { id: 'medium-1', level: 'medium' },
+  { id: 'hard-1', level: 'hard' },
+  { id: 'hard-2', level: 'hard' },
+];
+
+test('puzzlesForLevel and levelProgress summarize a difficulty sequence', () => {
+  assert.deepEqual(L.puzzlesForLevel(SAMPLE_LIST, 'easy').map((p) => p.id), ['easy-1', 'easy-2', 'easy-3']);
+  assert.deepEqual(L.puzzlesForLevel(SAMPLE_LIST, 'unknown'), []);
+
+  const solved = new Set(['easy-1', 'easy-3']);
+  assert.deepEqual(L.levelProgress(SAMPLE_LIST, 'easy', (id) => solved.has(id)), {
+    solved: 2, total: 3, allSolved: false,
+  });
+  assert.deepEqual(L.levelProgress(SAMPLE_LIST, 'medium', (id) => id === 'medium-1'), {
+    solved: 1, total: 1, allSolved: true,
+  });
+  assert.deepEqual(L.levelProgress(SAMPLE_LIST, 'unknown', () => false), {
+    solved: 0, total: 0, allSolved: false,
+  });
+});
+
+test('pickLevelPuzzle resumes an unsolved preferred puzzle or picks the first unsolved in sequence', () => {
+  const solved = new Set(['easy-1']);
+  const isSolved = (id) => solved.has(id);
+
+  // First unsolved when no preference
+  assert.equal(L.pickLevelPuzzle(SAMPLE_LIST, 'easy', isSolved), 'easy-2');
+  // Resumes preferred if it belongs to the level and is unsolved
+  assert.equal(L.pickLevelPuzzle(SAMPLE_LIST, 'easy', isSolved, 'easy-3'), 'easy-3');
+  // Advances to first unsolved if preferred was already solved
+  assert.equal(L.pickLevelPuzzle(SAMPLE_LIST, 'easy', isSolved, 'easy-1'), 'easy-2');
+  // Ignores preferred from another difficulty
+  assert.equal(L.pickLevelPuzzle(SAMPLE_LIST, 'easy', isSolved, 'hard-1'), 'easy-2');
+
+  // When every puzzle in the level is solved, falls back to preferred (if in level) or first
+  const allEasy = new Set(['easy-1', 'easy-2', 'easy-3']);
+  assert.equal(L.pickLevelPuzzle(SAMPLE_LIST, 'easy', (id) => allEasy.has(id), 'easy-2'), 'easy-2');
+  assert.equal(L.pickLevelPuzzle(SAMPLE_LIST, 'easy', (id) => allEasy.has(id)), 'easy-1');
+
+  // Unknown level returns null
+  assert.equal(L.pickLevelPuzzle(SAMPLE_LIST, 'nope', () => false), null);
+});
+
+test('nextInSequence advances to the next unsolved puzzle in the same difficulty and wraps cleanly', () => {
+  const solved = new Set(['easy-1']);
+  const isSolved = (id) => solved.has(id);
+
+  assert.equal(L.nextInSequence(SAMPLE_LIST, 'easy-1', isSolved), 'easy-2');
+  assert.equal(L.nextInSequence(SAMPLE_LIST, 'easy-2', isSolved), 'easy-3');
+
+  // Skips solved puzzles ahead and wraps to an earlier unsolved puzzle
+  const solvedTwo = new Set(['easy-3']);
+  assert.equal(L.nextInSequence(SAMPLE_LIST, 'easy-2', (id) => solvedTwo.has(id)), 'easy-1');
+
+  // When all puzzles in the level are solved, cycles sequentially to the next one
+  const allEasy = new Set(['easy-1', 'easy-2', 'easy-3']);
+  assert.equal(L.nextInSequence(SAMPLE_LIST, 'easy-2', (id) => allEasy.has(id)), 'easy-3');
+  assert.equal(L.nextInSequence(SAMPLE_LIST, 'easy-3', (id) => allEasy.has(id)), 'easy-1');
+
+  // Unknown id returns null
+  assert.equal(L.nextInSequence(SAMPLE_LIST, 'missing', () => false), null);
+});
+
+test('stepInSequence moves forward or backward within the current difficulty with wrap-around', () => {
+  assert.equal(L.stepInSequence(SAMPLE_LIST, 'easy-1', 1), 'easy-2');
+  assert.equal(L.stepInSequence(SAMPLE_LIST, 'easy-3', 1), 'easy-1');
+  assert.equal(L.stepInSequence(SAMPLE_LIST, 'easy-1', -1), 'easy-3');
+  assert.equal(L.stepInSequence(SAMPLE_LIST, 'hard-2', -1), 'hard-1');
+  assert.equal(L.stepInSequence(SAMPLE_LIST, 'missing', 1), null);
+});
+
+

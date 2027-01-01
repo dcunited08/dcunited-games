@@ -8,7 +8,6 @@
   const LOGIC_PUZZLES = [
     'star-battle',
     'killer-sudoku',
-    'nonograms',
     'numberlink',
     'nurikabe',
     'slitherlink',
