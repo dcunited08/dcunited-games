@@ -21,53 +21,91 @@
   }
 
   // Given a clue and a line of UNKNOWN/FILLED/EMPTY, returns the line with every
-  // forced cell set, or null if no placement fits.
+  // forced cell set, or null if no placement fits. Uses O(clues * length) DP so
+  // 25- and 30-wide lines with many runs solve in under a millisecond.
   function solveLine(clue, line) {
     const n = line.length;
-    const canFill = new Array(n).fill(false);
-    const canEmpty = new Array(n).fill(false);
-    let found = false;
-    const placed = new Array(n).fill(false);
+    const m = clue.length;
 
-    // suffixFilled[i] = any known-filled cell at index >= i
-    const suffixFilled = new Array(n + 1).fill(false);
-    for (let i = n - 1; i >= 0; i--) suffixFilled[i] = suffixFilled[i + 1] || line[i] === FILLED;
-    // tail[k] = minimum cells needed for clue[k..]
-    const tail = new Array(clue.length + 1).fill(0);
-    for (let k = clue.length - 1; k >= 0; k--) tail[k] = clue[k] + (k < clue.length - 1 ? 1 : 0) + tail[k + 1];
-
-    function finish(from) {
-      if (suffixFilled[from]) return;
-      found = true;
-      for (let i = 0; i < n; i++) (placed[i] ? canFill : canEmpty)[i] = true;
+    const emptyPref = new Int32Array(n + 1);
+    const filledPref = new Int32Array(n + 1);
+    for (let i = 0; i < n; i++) {
+      emptyPref[i + 1] = emptyPref[i] + (line[i] === EMPTY ? 1 : 0);
+      filledPref[i + 1] = filledPref[i] + (line[i] === FILLED ? 1 : 0);
     }
+    const noEmpty = (l, r) => emptyPref[r] === emptyPref[l];
+    const noFilled = (l, r) => filledPref[r] === filledPref[l];
 
-    function rec(k, pos) {
-      if (k === clue.length) { finish(pos); return; }
-      const len = clue[k];
-      const lastStart = n - tail[k];
-      for (let s = pos; s <= lastStart; s++) {
-        // cells pos..s-1 stay empty
-        let ok = true;
-        for (let i = pos; i < s; i++) if (line[i] === FILLED) { ok = false; break; }
-        if (!ok) break; // a later start would skip the same filled cell
-        for (let i = s; i < s + len; i++) if (line[i] === EMPTY) { ok = false; break; }
-        if (!ok) continue;
-        if (s + len < n && line[s + len] === FILLED) continue;
-        for (let i = s; i < s + len; i++) placed[i] = true;
-        // gap cell after the run is empty
-        const next = s + len + (k < clue.length - 1 ? 1 : 0);
-        rec(k + 1, next);
-        for (let i = s; i < s + len; i++) placed[i] = false;
+    // fwd[k][i]: clue[0..k-1] can be placed inside line[0..i-1].
+    const fwd = Array.from({ length: m + 1 }, () => new Uint8Array(n + 1));
+    for (let i = 0; i <= n; i++) fwd[0][i] = noFilled(0, i) ? 1 : 0;
+    for (let k = 1; k <= m; k++) {
+      const len = clue[k - 1];
+      for (let i = 1; i <= n; i++) {
+        if (line[i - 1] !== FILLED && fwd[k][i - 1]) {
+          fwd[k][i] = 1;
+        } else if (i >= len && noEmpty(i - len, i)) {
+          const prevOk = k === 1
+            ? noFilled(0, i - len)
+            : (i - len >= 1 && line[i - len - 1] !== FILLED && fwd[k - 1][i - len - 1]);
+          if (prevOk) fwd[k][i] = 1;
+        }
       }
     }
-    rec(0, 0);
-    if (!found) return null;
-    return line.map((v, i) => {
-      if (canFill[i] && !canEmpty[i]) return FILLED;
-      if (canEmpty[i] && !canFill[i]) return EMPTY;
-      return v;
-    });
+    if (!fwd[m][n]) return null;
+
+    // bwd[k][i]: clue[k..m-1] can be placed inside line[i..n-1].
+    const bwd = Array.from({ length: m + 1 }, () => new Uint8Array(n + 1));
+    for (let i = 0; i <= n; i++) bwd[m][i] = noFilled(i, n) ? 1 : 0;
+    for (let k = m - 1; k >= 0; k--) {
+      const len = clue[k];
+      for (let i = n - 1; i >= 0; i--) {
+        if (line[i] !== FILLED && bwd[k][i + 1]) {
+          bwd[k][i] = 1;
+        } else if (i + len <= n && noEmpty(i, i + len)) {
+          const nextOk = k === m - 1
+            ? noFilled(i + len, n)
+            : (i + len < n && line[i + len] !== FILLED && bwd[k + 1][i + len + 1]);
+          if (nextOk) bwd[k][i] = 1;
+        }
+      }
+    }
+
+    const canEmpty = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      if (line[i] === FILLED) continue;
+      for (let k = 0; k <= m; k++) {
+        if (fwd[k][i] && bwd[k][i + 1]) { canEmpty[i] = 1; break; }
+      }
+    }
+
+    const fillDiff = new Int32Array(n + 1);
+    for (let k = 0; k < m; k++) {
+      const len = clue[k];
+      for (let s = 0; s + len <= n; s++) {
+        if (!noEmpty(s, s + len)) continue;
+        const leftOk = k === 0
+          ? noFilled(0, s)
+          : (s >= 1 && line[s - 1] !== FILLED && fwd[k][s - 1]);
+        if (!leftOk) continue;
+        const rightOk = k === m - 1
+          ? noFilled(s + len, n)
+          : (s + len < n && line[s + len] !== FILLED && bwd[k + 1][s + len + 1]);
+        if (!rightOk) continue;
+        fillDiff[s]++;
+        fillDiff[s + len]--;
+      }
+    }
+
+    const out = new Array(n);
+    let active = 0;
+    for (let i = 0; i < n; i++) {
+      active += fillDiff[i];
+      const cf = active > 0;
+      const ce = canEmpty[i] === 1;
+      out[i] = cf && !ce ? FILLED : ce && !cf ? EMPTY : line[i];
+    }
+    return out;
   }
 
   // Row and column clues for a picture given as strings of '#' and '.'.

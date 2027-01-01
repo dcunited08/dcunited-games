@@ -5,27 +5,32 @@ const S = require('./solver.js');
 
 const byLevel = (level) => PUZZLES.filter((p) => p.level === level);
 
-test('there are 50 puzzles split 17 / 17 / 16', () => {
-  assert.equal(PUZZLES.length, 50);
+test('there are 60 puzzles split 17 / 17 / 26', () => {
+  assert.equal(PUZZLES.length, 60);
   assert.equal(byLevel('easy').length, 17);
   assert.equal(byLevel('medium').length, 17);
-  assert.equal(byLevel('hard').length, 16);
+  assert.equal(byLevel('hard').length, 26);
 });
 
-test('sizes match the level', () => {
-  const size = { easy: 5, medium: 10, hard: 15 };
+test('sizes match the level, including 25x25 and 30x30 hard levels', () => {
+  const allowed = { easy: [5], medium: [10], hard: [15, 25, 30] };
   for (const p of PUZZLES) {
-    assert.equal(p.rows.length, size[p.level], p.id);
-    for (const r of p.rows) assert.match(r, new RegExp(`^[#.]{${size[p.level]}}$`), p.id);
+    const n = p.rows.length;
+    assert.ok(allowed[p.level].includes(n), `${p.id} has unexpected size ${n}`);
+    for (const r of p.rows) assert.match(r, new RegExp(`^[#.]{${n}}$`), p.id);
   }
+  const hardSizes = byLevel('hard').map((p) => p.rows.length);
+  assert.equal(hardSizes.filter((n) => n === 15).length, 16);
+  assert.equal(hardSizes.filter((n) => n === 25).length, 5);
+  assert.equal(hardSizes.filter((n) => n === 30).length, 5);
 });
 
 test('ids are <level>-<n> in order and names are unique', () => {
   for (const level of ['easy', 'medium', 'hard']) {
     byLevel(level).forEach((p, i) => assert.equal(p.id, `${level}-${i + 1}`));
   }
-  assert.equal(new Set(PUZZLES.map((p) => p.id)).size, 50);
-  assert.equal(new Set(PUZZLES.map((p) => p.name.toLowerCase())).size, 50);
+  assert.equal(new Set(PUZZLES.map((p) => p.id)).size, PUZZLES.length);
+  assert.equal(new Set(PUZZLES.map((p) => p.name.toLowerCase())).size, PUZZLES.length);
   for (const p of PUZZLES) assert.ok(p.name.length > 0);
 });
 

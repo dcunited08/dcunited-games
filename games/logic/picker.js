@@ -28,9 +28,12 @@
         if (m.level !== active) return;
         m.puzzles.forEach((p) => {
           const cls = 'puzzle-btn' + (p.solved ? ' solved' : '') + (p.id === opts.current ? ' current' : '');
-          const btn = el('button', cls, p.solved ? `${p.n} ✓` : String(p.n));
+          const sub = opts.sublabel ? opts.sublabel(p.id) : '';
+          const text = p.solved ? `${p.n} ✓` : String(p.n);
+          const btn = sub ? el('button', cls) : el('button', cls, text);
+          if (sub) btn.append(el('span', 'puzzle-num', text), el('span', 'puzzle-sub', sub));
           btn.setAttribute('type', 'button');
-          btn.setAttribute('aria-label', `${m.label} puzzle ${p.n}${p.solved ? ', solved' : ''}`);
+          btn.setAttribute('aria-label', `${m.label} puzzle ${p.n}${sub ? `, ${sub}` : ''}${p.solved ? ', solved' : ''}`);
           btn.addEventListener('click', () => { if (opts.onPick) opts.onPick(p.id); });
           list.append(btn);
         });

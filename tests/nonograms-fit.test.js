@@ -19,3 +19,13 @@ test('nonograms puts the controls beside the board in landscape', () => {
   assert.match(html, /@media \(min-aspect-ratio: 11\/10\)/);
   assert.match(html, /main \{ display: contents; \}/);
 });
+
+test('nonograms clue tracks size to content so 25x25 and 30x30 double-digit clues never clip', () => {
+  assert.match(html, /grid-template-columns:\s*max-content repeat\(var\(--n\), var\(--cell\)\)/);
+  assert.match(html, /grid-template-rows:\s*max-content repeat\(var\(--n\), var\(--cell\)\)/);
+});
+
+test('nonograms picker and status display grid dimensions', () => {
+  assert.match(html, /sublabel\s*:/);
+  assert.match(html, /state\.w \+ '×' \+ state\.h/);
+});
