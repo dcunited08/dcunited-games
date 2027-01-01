@@ -149,3 +149,69 @@ test('dragPaint only changes cells that started like the first cell', () => {
   assert.deepEqual(over.cells[1].slice(0, 3), ['empty', 'filled', 'empty']);
   assert.equal(L.dragPaint(s, [], 'fill'), s);
 });
+
+test('autoCrossCompleted puts crosses in remaining empty spaces of completed rows and columns', () => {
+  // Completing row 0 of Plus ([1]) crosses [0, 0] and [0, 2], leaving [0, 1] filled.
+  const prev = L.createGame(plus);
+  const afterRow = L.applyTool(prev, cellsOf([0, 1]), 'fill');
+  const crossedRow = L.autoCrossCompleted(afterRow, prev);
+  assert.deepEqual(crossedRow.cells[0], ['cross', 'filled', 'cross']);
+  assert.deepEqual(crossedRow.cells[1], ['empty', 'empty', 'empty']);
+  // Input state is not mutated.
+  assert.equal(afterRow.cells[0][0], 'empty');
+
+  // Completing column 0 of Plus ([1]) crosses [0, 0] and [2, 0].
+  const afterCol = L.applyTool(prev, cellsOf([1, 0]), 'fill');
+  const crossedCol = L.autoCrossCompleted(afterCol, prev);
+  assert.deepEqual(crossedCol.cells.map((row) => row[0]), ['cross', 'filled', 'cross']);
+  assert.equal(crossedCol.cells[1][1], 'empty');
+
+  // Completing both a row and a column at once crosses remaining spaces in both.
+  const corner = { id: 'c', name: 'Corner', level: 'easy', rows: ['#..', '.##', '.##'] };
+  const c0 = L.createGame(corner);
+  const c1 = L.applyTool(c0, cellsOf([0, 0]), 'fill');
+  const c2 = L.autoCrossCompleted(c1, c0);
+  assert.deepEqual(c2.cells[0], ['filled', 'cross', 'cross']);
+  assert.deepEqual(c2.cells.map((row) => row[0]), ['filled', 'cross', 'cross']);
+  assert.equal(c2.cells[1][1], 'empty');
+});
+
+test('autoCrossCompleted respects manually cleared crosses on already-complete lines', () => {
+  let s = L.createGame(plus);
+  s = L.applyTool(s, cellsOf([0, 1]), 'fill');
+  s = L.autoCrossCompleted(s, L.createGame(plus));
+  assert.deepEqual(s.cells[0], ['cross', 'filled', 'cross']);
+
+  // Clearing an X on an already-complete row should not re-add the X.
+  const clearedX = L.applyTool(s, cellsOf([0, 0]), 'clear');
+  const kept = L.autoCrossCompleted(clearedX, s);
+  assert.deepEqual(kept.cells[0], ['empty', 'filled', 'cross']);
+
+  // Same for an already-complete column.
+  let c = L.createGame(plus);
+  c = L.applyTool(c, cellsOf([1, 0]), 'fill');
+  c = L.autoCrossCompleted(c, L.createGame(plus));
+  const clearedColX = L.applyTool(c, cellsOf([2, 0]), 'clear');
+  const keptCol = L.autoCrossCompleted(clearedColX, c);
+  assert.deepEqual(keptCol.cells.map((row) => row[0]), ['cross', 'filled', 'empty']);
+
+  // Without `prev`, all currently complete rows and columns get remaining empty spaces crossed.
+  const crossedAll = L.autoCrossCompleted(clearedX);
+  assert.deepEqual(crossedAll.cells[0], ['cross', 'filled', 'cross']);
+});
+
+test('autoCrossCompleted crosses newly completed lines after fixing an overfill and no-ops otherwise', () => {
+  // Over-filled row 0 ([2] vs clue [1]) becomes complete when extra fill is cleared.
+  const overfilled = L.applyTool(L.createGame(plus), cellsOf([0, 0], [0, 1]), 'fill');
+  assert.equal(L.rowComplete(overfilled, 0), false);
+  const fixed = L.applyTool(overfilled, cellsOf([0, 0]), 'clear');
+  const crossed = L.autoCrossCompleted(fixed, overfilled);
+  assert.deepEqual(crossed.cells[0], ['cross', 'filled', 'cross']);
+
+  // No-op when nothing is complete or when a completed row has no empty spaces left.
+  const empty = L.createGame(heart);
+  assert.equal(L.autoCrossCompleted(empty, empty), empty);
+  const fullRow = L.applyTool(empty, cellsOf([1, 0], [1, 1], [1, 2], [1, 3], [1, 4]), 'fill');
+  assert.equal(L.autoCrossCompleted(fullRow, empty), fullRow);
+});
+
