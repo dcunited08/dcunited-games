@@ -27,9 +27,67 @@ test('solveLine returns null on contradiction', () => {
   assert.equal(S.solveLine([], [F, U]), null);
 });
 
-test('solveLine is quick on a 15-wide line', () => {
-  const r = S.solveLine([2, 2, 2, 2], new Array(15).fill(U));
-  assert.equal(r.length, 15);
+test('solveLine is quick on 15-, 25-, and 30-wide lines with many runs', () => {
+  const r15 = S.solveLine([2, 2, 2, 2], new Array(15).fill(U));
+  assert.equal(r15.length, 15);
+
+  const t0 = Date.now();
+  const r30 = S.solveLine([1, 1, 1, 1, 1, 1, 1, 1, 1], new Array(30).fill(U));
+  const dt = Date.now() - t0;
+  assert.equal(r30.length, 30);
+  assert.ok(r30.every((v) => v === U));
+  assert.ok(dt < 20, `expected 30-wide 9-run line to solve in <20ms, took ${dt}ms`);
+
+  const forced25 = S.solveLine([10, 10], new Array(25).fill(U));
+  assert.equal(forced25[3], U);
+  assert.equal(forced25[4], F);
+  assert.equal(forced25[9], F);
+  assert.equal(forced25[10], U);
+  assert.equal(forced25[14], U);
+  assert.equal(forced25[15], F);
+  assert.equal(forced25[20], F);
+  assert.equal(forced25[21], U);
+});
+
+test('solveLine matches brute-force enumeration across partial lines and clues', () => {
+  function brute(clue, line) {
+    const n = line.length;
+    const canFill = new Array(n).fill(false);
+    const canEmpty = new Array(n).fill(false);
+    let found = false;
+    for (let mask = 0; mask < (1 << n); mask++) {
+      let ok = true;
+      const bits = [];
+      for (let i = 0; i < n; i++) {
+        const b = (mask >> i) & 1;
+        if ((b && line[i] === E) || (!b && line[i] === F)) { ok = false; break; }
+        bits.push(b);
+      }
+      if (!ok) continue;
+      const c = S.clues(bits);
+      if (c.length !== clue.length || c.some((v, i) => v !== clue[i])) continue;
+      found = true;
+      for (let i = 0; i < n; i++) (bits[i] ? canFill : canEmpty)[i] = true;
+    }
+    if (!found) return null;
+    return line.map((v, i) => (canFill[i] && !canEmpty[i] ? F : canEmpty[i] && !canFill[i] ? E : v));
+  }
+
+  const clueCases = [[], [1], [3], [1, 1], [2, 1], [1, 2], [2, 2], [1, 1, 1], [6]];
+  const lineCases = [
+    [U, U, U, U, U, U],
+    [F, U, U, U, U, U],
+    [U, U, E, U, U, F],
+    [E, U, F, U, E, U],
+    [U, F, F, U, U, E],
+    [E, E, E, E, E, E],
+    [F, F, F, F, F, F],
+  ];
+  for (const clue of clueCases) {
+    for (const line of lineCases) {
+      assert.deepEqual(S.solveLine(clue, line), brute(clue, line), `clue=${clue} line=${line}`);
+    }
+  }
 });
 
 test('solvePuzzle solves a line-logic puzzle', () => {

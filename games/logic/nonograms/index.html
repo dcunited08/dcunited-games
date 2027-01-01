@@ -18,25 +18,32 @@
   }
   details.chooser summary::-webkit-details-marker { display: none; }
   details.chooser[open] summary { margin-bottom: 12px; }
+  .puzzle-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px 2px; }
+  .puzzle-sub { font-size: 11px; font-weight: 500; color: var(--muted); line-height: 1; }
   .puzzle-btn.solved { color: var(--text); }
 
   .ng-wrap { width: 100%; display: flex; justify-content: center; }
   .ng {
-    --cell: min(44px, calc((min(100vw, 720px) - 40px) / (var(--n) + var(--kr) * 0.55)), calc((100vh - 380px) / (var(--n) + var(--kc) * 0.65)));
-    --cell: min(44px, calc((min(100vw, 720px) - 40px) / (var(--n) + var(--kr) * 0.55)), calc((100dvh - 380px) / (var(--n) + var(--kc) * 0.65)));
-    --clue: max(9px, calc(var(--cell) * 0.5));
+    --cell: min(44px, calc((min(100vw, 760px) - 40px) / (var(--n) + var(--kr) * 0.55)), calc((100vh - 380px) / (var(--n) + var(--kc) * 0.72)));
+    --cell: min(44px, calc((min(100vw, 760px) - 40px) / (var(--n) + var(--kr) * 0.55)), calc((100dvh - 380px) / (var(--n) + var(--kc) * 0.72)));
+    --clue: clamp(8px, calc(var(--cell) * 0.5), 20px);
     display: grid;
-    grid-template-columns: calc(var(--kr) * var(--cell) * 0.55) repeat(var(--n), var(--cell));
-    grid-template-rows: calc(var(--kc) * var(--clue) * 1.25) repeat(var(--n), var(--cell));
+    grid-template-columns: max-content repeat(var(--n), var(--cell));
+    grid-template-rows: max-content repeat(var(--n), var(--cell));
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
     -webkit-tap-highlight-color: transparent;
   }
   .corner { grid-row: 1; grid-column: 1; }
-  .clue { display: flex; font-size: var(--clue); line-height: 1.25; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; border-radius: 4px; }
-  .clue.col { flex-direction: column; justify-content: flex-end; align-items: center; }
-  .clue.row { flex-direction: row; justify-content: flex-end; align-items: center; gap: 0.35em; padding-right: 0.4em; }
+  .clue { display: flex; font-size: var(--clue); line-height: 1.15; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+  .clue.col { flex-direction: column; justify-content: flex-end; align-items: center; padding: 2px 0 3px; border-right: 1px solid var(--line); }
+  .clue.row { flex-direction: row; justify-content: flex-end; align-items: center; gap: 0.32em; padding: 0 0.38em 0 0.25em; border-bottom: 1px solid var(--line); }
+  .clue.col.c5, .clue.col.last-c { border-right: 2px solid var(--muted); }
+  .clue.col.first-c { border-left: 2px solid var(--muted); }
+  .clue.row.r5, .clue.row.last-r { border-bottom: 2px solid var(--muted); }
+  .clue.row.first-r { border-top: 2px solid var(--muted); }
+  .clue.band { background: color-mix(in srgb, var(--line) 35%, transparent); }
   .clue.done { color: var(--muted); opacity: 0.4; font-weight: 500; }
   .clue.hl { background: var(--cell-selected); }
   .ng .cell {
@@ -47,8 +54,8 @@
     box-shadow: none;
     transition: background 0.12s;
   }
-  .ng .cell.c5 { border-right: 2px solid var(--muted); }
-  .ng .cell.r5 { border-bottom: 2px solid var(--muted); }
+  .ng .cell.c5, .ng .cell.last-c { border-right: 2px solid var(--muted); }
+  .ng .cell.r5, .ng .cell.last-r { border-bottom: 2px solid var(--muted); }
   .ng .cell.first-c { border-left: 2px solid var(--muted); }
   .ng .cell.first-r { border-top: 2px solid var(--muted); }
   .ng .cell.hl { background: var(--cell-selected); }
@@ -66,8 +73,8 @@
   .result { width: 100%; text-align: center; font-size: 22px; font-weight: 700; display: flex; flex-direction: column; align-items: center; gap: 10px; }
   .result[hidden] { display: none; }
   .result .tool { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
-  /* Wide and short (iPad landscape): board on the left, everything else in a column on the right. */
-  @media (min-aspect-ratio: 11/10) and (max-height: 900px) {
+  /* Wide viewports (iPad landscape & desktop): board on the left, everything else in a column on the right. */
+  @media (min-aspect-ratio: 11/10) {
     body { display: grid; grid-template-columns: minmax(0, 1fr) 340px; grid-auto-rows: min-content; align-content: start; align-items: start; column-gap: 20px; row-gap: 10px; }
     main { display: contents; }
     body > *, main > * { grid-column: 2; width: 100%; }
@@ -75,8 +82,8 @@
     h1 { font-size: 24px; }
     .ng-wrap { grid-column: 1; grid-row: 1 / span 8; align-self: start; }
     .ng {
-      --cell: min(44px, calc((100vw - 436px) / (var(--n) + var(--kr) * 0.55)), calc((100vh - 40px) / (var(--n) + var(--kc) * 0.65)));
-      --cell: min(44px, calc((100vw - 436px) / (var(--n) + var(--kr) * 0.55)), calc((100dvh - 40px) / (var(--n) + var(--kc) * 0.65)));
+      --cell: min(44px, calc((100vw - 420px) / (var(--n) + var(--kr) * 0.55)), calc((100vh - 40px) / (var(--n) + var(--kc) * 0.72)));
+      --cell: min(44px, calc((100vw - 420px) / (var(--n) + var(--kr) * 0.55)), calc((100dvh - 40px) / (var(--n) + var(--kc) * 0.72)));
     }
   }
 </style>
@@ -156,7 +163,13 @@
   const order = Puzzles.map((p) => p.id);
 
   function renderPicker(current) {
-    const opts = { counts, isSolved: progress.isSolved, current, onPick: (id) => { $('chooser').open = false; load(id); } };
+    const opts = {
+      counts,
+      isSolved: progress.isSolved,
+      current,
+      sublabel: (id) => { const p = byId[id]; return p ? p.rows.length + '×' + p.rows[0].length : ''; },
+      onPick: (id) => { $('chooser').open = false; load(id); },
+    };
     if (window.LogicPicker) { window.LogicPicker.render($('picker'), opts); return; }
     const box = $('picker');
     box.replaceChildren();
@@ -182,7 +195,9 @@
   function buildBoard() {
     const n = state.w;
     board.replaceChildren();
-    const kr = Math.max(1, ...state.clues.rows.map((c) => Math.max(1, c.length)));
+    const kr = Math.max(1, ...state.clues.rows.map((c) => (
+      c.length ? c.reduce((s, v) => s + (v >= 10 ? 1.6 : 1), 0) + (c.length - 1) * 0.45 : 1
+    )));
     const kc = Math.max(1, ...state.clues.cols.map((c) => Math.max(1, c.length)));
     board.style.setProperty('--n', n);
     board.style.setProperty('--kr', kr);
@@ -193,7 +208,9 @@
     board.append(corner);
     colClueEls = state.clues.cols.map((clue, c) => {
       const d = document.createElement('div');
-      d.className = 'clue col';
+      d.className = 'clue col' + ((c + 1) % 5 === 0 && c < n - 1 ? ' c5' : '')
+        + (c === 0 ? ' first-c' : '') + (c === n - 1 ? ' last-c' : '')
+        + (Math.floor(c / 5) % 2 === 1 ? ' band' : '');
       d.style.gridColumn = c + 2;
       d.style.gridRow = 1;
       d.append(...(clue.length ? clue : [0]).map((v) => { const s = document.createElement('span'); s.textContent = v; return s; }));
@@ -205,7 +222,9 @@
     for (let r = 0; r < state.h; r++) {
       const clue = state.clues.rows[r];
       const d = document.createElement('div');
-      d.className = 'clue row';
+      d.className = 'clue row' + ((r + 1) % 5 === 0 && r < state.h - 1 ? ' r5' : '')
+        + (r === 0 ? ' first-r' : '') + (r === state.h - 1 ? ' last-r' : '')
+        + (Math.floor(r / 5) % 2 === 1 ? ' band' : '');
       d.style.gridColumn = 1;
       d.style.gridRow = r + 2;
       d.append(...(clue.length ? clue : [0]).map((v) => { const s = document.createElement('span'); s.textContent = v; return s; }));
@@ -214,8 +233,9 @@
       const rowEls = [];
       for (let c = 0; c < n; c++) {
         const e = document.createElement('div');
-        e.className = 'cell' + ((c + 1) % 5 === 0 && c < n - 1 ? ' c5' : '') + ((r + 1) % 5 === 0 && r < n - 1 ? ' r5' : '')
-          + (c === 0 ? ' first-c' : '') + (r === 0 ? ' first-r' : '');
+        e.className = 'cell' + ((c + 1) % 5 === 0 && c < n - 1 ? ' c5' : '') + ((r + 1) % 5 === 0 && r < state.h - 1 ? ' r5' : '')
+          + (c === 0 ? ' first-c' : '') + (r === 0 ? ' first-r' : '')
+          + (c === n - 1 ? ' last-c' : '') + (r === state.h - 1 ? ' last-r' : '');
         e.dataset.r = r;
         e.dataset.c = c;
         e.style.gridColumn = c + 2;
@@ -273,14 +293,15 @@
     const now = Date.now();
     if (!document.hidden && !solved) elapsed += Math.min(now - lastTick, 2000);
     lastTick = now;
-    if (!solved) showStatus();
+    if (!solved && !drag) showStatus();
   }
-  function showStatus() {
+  function showStatus(dragCount) {
     const level = puzzle.level[0].toUpperCase() + puzzle.level.slice(1);
     status.innerHTML = '';
     const b = document.createElement('b');
-    b.textContent = level + ' ' + puzzle.id.split('-')[1];
-    status.append(b, ' · ' + kit.formatTime(elapsed));
+    b.textContent = level + ' ' + puzzle.id.split('-')[1] + ' (' + state.w + '×' + state.h + ')';
+    const tail = dragCount > 1 ? ' · ' + dragCount + ' squares' : ' · ' + kit.formatTime(elapsed);
+    status.append(b, tail);
   }
 
   function load(id) {
@@ -334,11 +355,12 @@
   }
 
   board.addEventListener('pointerdown', (e) => {
-    if (solved || e.button > 0) return;
+    if (solved || (e.button !== 0 && e.button !== 2)) return;
     const rc = cellAt(e.clientX, e.clientY);
     if (!rc) return;
     e.preventDefault();
-    const action = Logic.dragAction(state.cells[rc.r][rc.c], tool);
+    const activeTool = e.button === 2 ? 'cross' : tool;
+    const action = Logic.dragAction(state.cells[rc.r][rc.c], activeTool);
     drag = { start: rc, action, base: state };
     setHover(rc);
     commit(Logic.dragPaint(drag.base, Logic.lineCells(rc, rc), action));
@@ -349,21 +371,24 @@
     if (!drag) { if (e.pointerType === 'mouse') setHover(rc); return; }
     if (!rc) return;
     setHover(rc);
-    commit(Logic.dragPaint(drag.base, Logic.lineCells(drag.start, rc), drag.action));
+    const cells = Logic.lineCells(drag.start, rc);
+    commit(Logic.dragPaint(drag.base, cells, drag.action));
+    showStatus(cells.length);
   });
 
   function endDrag(cancel) {
     if (!drag) return;
     const d = drag;
     drag = null;
-    if (cancel) { commit(d.base); setHover(null); return; }
+    if (cancel) { commit(d.base); setHover(null); showStatus(); return; }
     if (Logic.serialize(state) !== Logic.serialize(d.base)) {
       history.push(d.base.cells);
       persist();
       paint();
-      if (Logic.isSolved(state)) finish(true);
+      if (Logic.isSolved(state)) { finish(true); setHover(null); return; }
     }
     setHover(null);
+    showStatus();
   }
   window.addEventListener('pointerup', () => endDrag(false));
   window.addEventListener('pointercancel', () => endDrag(true));

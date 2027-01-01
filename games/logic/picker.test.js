@@ -53,3 +53,23 @@ test('picker starts on the level of the current puzzle and works without onPick'
   assert.equal(btns.length, 2);
   btns[0].listeners.click();
 });
+
+test('picker renders optional sublabel per puzzle and includes it in aria-label', () => {
+  const box = new El('div');
+  const labels = { 'hard-1': '15×15', 'hard-2': '25×25', 'hard-3': '' };
+  load().render(box, {
+    counts: { easy: 1, medium: 1, hard: 3 },
+    isSolved: (id) => id === 'hard-2',
+    current: 'hard-1',
+    sublabel: (id) => labels[id],
+  });
+  const btns = all(box).filter((e) => e.className.includes('puzzle-btn'));
+  assert.equal(btns.length, 3);
+  assert.equal(btns[0].attrs['aria-label'], 'Hard puzzle 1, 15×15');
+  assert.equal(btns[0].children.find((c) => c.className === 'puzzle-sub').textContent, '15×15');
+  assert.equal(btns[1].attrs['aria-label'], 'Hard puzzle 2, 25×25, solved');
+  assert.equal(btns[1].children.find((c) => c.className === 'puzzle-num').textContent, '2 ✓');
+  assert.equal(btns[1].children.find((c) => c.className === 'puzzle-sub').textContent, '25×25');
+  assert.equal(btns[2].attrs['aria-label'], 'Hard puzzle 3');
+  assert.equal(btns[2].textContent, '3');
+});
