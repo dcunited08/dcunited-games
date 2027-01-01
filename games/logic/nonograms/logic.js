@@ -84,6 +84,28 @@
   const rowComplete = (s, r) => sameRuns(runs(s.cells[r].map((v) => v === FILLED)), s.clues.rows[r]);
   const colComplete = (s, c) => sameRuns(runs(s.cells.map((row) => row[c] === FILLED)), s.clues.cols[c]);
 
+  // Cross remaining empty cells in completed rows and columns. When `prev` is given,
+  // only lines that became complete since `prev` are crossed so manually clearing an X
+  // on an already-complete line isn't immediately undone.
+  function autoCrossCompleted(state, prev) {
+    const toCross = [];
+    for (let r = 0; r < state.h; r++) {
+      if (rowComplete(state, r) && (!prev || !rowComplete(prev, r))) {
+        for (let c = 0; c < state.w; c++) {
+          if (state.cells[r][c] === EMPTY) toCross.push({ r, c });
+        }
+      }
+    }
+    for (let c = 0; c < state.w; c++) {
+      if (colComplete(state, c) && (!prev || !colComplete(prev, c))) {
+        for (let r = 0; r < state.h; r++) {
+          if (state.cells[r][c] === EMPTY) toCross.push({ r, c });
+        }
+      }
+    }
+    return toCross.length ? applyTool(state, toCross, 'cross') : state;
+  }
+
   function isSolved(s) {
     for (let r = 0; r < s.h; r++) if (!rowComplete(s, r)) return false;
     for (let c = 0; c < s.w; c++) if (!colComplete(s, c)) return false;
@@ -138,7 +160,7 @@
 
   const api = {
     cluesFor, createGame, applyTool, dragPaint, dragAction, lineCells,
-    rowComplete, colComplete, isSolved, wrongCells, hintCell, serialize, deserialize,
+    rowComplete, colComplete, autoCrossCompleted, isSolved, wrongCells, hintCell, serialize, deserialize,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.NonogramLogic = api;
