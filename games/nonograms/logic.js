@@ -158,9 +158,57 @@
     return state;
   }
 
+  function puzzlesForLevel(puzzles, level) {
+    return puzzles.filter((p) => p.level === level);
+  }
+
+  function levelProgress(puzzles, level, isSolved) {
+    const list = puzzlesForLevel(puzzles, level);
+    const solved = list.filter((p) => isSolved(p.id)).length;
+    return { solved, total: list.length, allSolved: list.length > 0 && solved === list.length };
+  }
+
+  // Chooses which puzzle to play when entering a difficulty: resumes an unsolved
+  // preferred puzzle in that level, otherwise selects the first unsolved puzzle in
+  // sequence, falling back to preferred or the first puzzle if all are solved.
+  function pickLevelPuzzle(puzzles, level, isSolved, preferredId) {
+    const list = puzzlesForLevel(puzzles, level);
+    if (!list.length) return null;
+    const pref = preferredId ? list.find((p) => p.id === preferredId) : null;
+    if (pref && !isSolved(pref.id)) return pref.id;
+    const firstUnsolved = list.find((p) => !isSolved(p.id));
+    if (firstUnsolved) return firstUnsolved.id;
+    return pref ? pref.id : list[0].id;
+  }
+
+  // Advances to the next unsolved puzzle in the same difficulty sequence, wrapping
+  // around to earlier unsolved puzzles, or cycling sequentially if all are solved.
+  function nextInSequence(puzzles, currentId, isSolved) {
+    const cur = puzzles.find((p) => p.id === currentId);
+    if (!cur) return null;
+    const list = puzzlesForLevel(puzzles, cur.level);
+    const idx = list.indexOf(cur);
+    for (let offset = 1; offset < list.length; offset++) {
+      const cand = list[(idx + offset) % list.length];
+      if (!isSolved(cand.id)) return cand.id;
+    }
+    return list[(idx + 1) % list.length].id;
+  }
+
+  // Steps forward or backward within the current difficulty sequence with wrap-around.
+  function stepInSequence(puzzles, currentId, delta) {
+    const cur = puzzles.find((p) => p.id === currentId);
+    if (!cur) return null;
+    const list = puzzlesForLevel(puzzles, cur.level);
+    const idx = list.indexOf(cur);
+    const next = (idx + delta + list.length) % list.length;
+    return list[next].id;
+  }
+
   const api = {
     cluesFor, createGame, applyTool, dragPaint, dragAction, lineCells,
     rowComplete, colComplete, autoCrossCompleted, isSolved, wrongCells, hintCell, serialize, deserialize,
+    puzzlesForLevel, levelProgress, pickLevelPuzzle, nextInSequence, stepInSequence,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.NonogramLogic = api;

@@ -3,21 +3,20 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const html = fs.readFileSync(path.join(__dirname, '..', 'games', 'logic', 'nonograms', 'index.html'), 'utf8');
+const html = fs.readFileSync(path.join(__dirname, '..', 'games', 'nonograms', 'index.html'), 'utf8');
 
-// On iPad Safari 100vh is taller than the visible page, so a board sized from it pushes the
-// buttons off screen. 100dvh is the visible height. (Same rule as the other logic puzzles.)
-const cellRules = html.split('\n').filter((l) => /--cell\s*:/.test(l));
-
-test('nonograms cell size is capped by the visible height (dvh)', () => {
-  const withDvh = cellRules.filter((r) => r.includes('100dvh'));
-  assert.ok(withDvh.length >= 2, 'portrait and landscape rules both use dvh');
-  assert.ok(cellRules[0].includes('100vh'), 'a plain vh rule comes first as a fallback');
+test('nonograms fits the viewport with dvh and container-sized cells', () => {
+  assert.match(html, /height:\s*100vh;/);
+  assert.match(html, /height:\s*100dvh;/);
+  assert.match(html, /container-type:\s*size/);
+  assert.match(html, /100cqw/);
+  assert.match(html, /100cqh/);
 });
 
 test('nonograms puts the controls beside the board in landscape', () => {
   assert.match(html, /@media \(min-aspect-ratio: 11\/10\)/);
-  assert.match(html, /main \{ display: contents; \}/);
+  assert.match(html, /<div class="board-area">/);
+  assert.match(html, /<div class="panel">/);
 });
 
 test('nonograms clue tracks size to content so 25x25 and 30x30 double-digit clues never clip', () => {
@@ -25,7 +24,10 @@ test('nonograms clue tracks size to content so 25x25 and 30x30 double-digit clue
   assert.match(html, /grid-template-rows:\s*max-content repeat\(var\(--n\), var\(--cell\)\)/);
 });
 
-test('nonograms picker and status display grid dimensions', () => {
-  assert.match(html, /sublabel\s*:/);
-  assert.match(html, /state\.w \+ '×' \+ state\.h/);
+test('nonograms offers Easy / Medium / Hard difficulty sequence without forcing a puzzle picker wall', () => {
+  for (const level of ['easy', 'medium', 'hard']) {
+    assert.match(html, new RegExp(`data-level="${level}"`), `has ${level} difficulty button`);
+  }
+  assert.doesNotMatch(html, /<details class="chooser"/, 'does not force a chooser drawer');
+  assert.match(html, /state\.w \+ '×' \+ state\.h/, 'status displays grid dimensions');
 });

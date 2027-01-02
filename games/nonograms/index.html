@@ -4,29 +4,145 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Nonograms</title>
-<link rel="icon" type="image/svg+xml" href="../../../icons/favicon.svg">
-<link rel="apple-touch-icon" sizes="180x180" href="../../../icons/apple-touch-icon.png">
+<link rel="icon" type="image/svg+xml" href="../../icons/favicon.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="../../icons/apple-touch-icon.png">
 <meta name="theme-color" content="#005c55">
-<link rel="stylesheet" href="../../shared.css">
-<link rel="stylesheet" href="../logic.css">
+<link rel="stylesheet" href="../shared.css">
 <style>
-  main { width: min(100%, 720px); display: flex; flex-direction: column; align-items: center; gap: 14px; }
-  details.chooser { width: 100%; }
-  details.chooser summary {
-    list-style: none; cursor: pointer; min-height: 48px; display: flex; align-items: center; justify-content: center;
-    border: 1px solid var(--line); border-radius: 12px; background: var(--panel); font-weight: 600;
+  :root {
+    --cell-selected: var(--accent-soft, #d2f3ee);
+    --cell-error: var(--error-bg, #ffdad6);
+    --error-text: #93000a;
   }
-  details.chooser summary::-webkit-details-marker { display: none; }
-  details.chooser[open] summary { margin-bottom: 12px; }
-  .puzzle-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px 2px; }
-  .puzzle-sub { font-size: 11px; font-weight: 500; color: var(--muted); line-height: 1; }
-  .puzzle-btn.solved { color: var(--text); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: radial-gradient(ellipse 90% 60% at 50% -10%, var(--bg-glow), var(--bg) 70%);
+    color: var(--text);
+    font-family: var(--font-body);
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+    padding: 12px 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    touch-action: manipulation;
+  }
 
-  body { touch-action: manipulation; }
-  .ng-wrap { width: 100%; display: flex; justify-content: center; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .panel { display: contents; }
+  .top-row {
+    order: 0;
+    width: min(100%, 760px);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  h1 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 26px;
+    font-weight: 400;
+    letter-spacing: -0.25px;
+  }
+
+  .level-tabs {
+    order: 1;
+    width: min(100%, 760px);
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  .level-tab {
+    min-height: 44px;
+    padding: 8px 10px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--text);
+    font: 600 15px/1.2 var(--font-body);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    transition: border-color var(--ease-state), background-color var(--ease-state), color var(--ease-state);
+  }
+  .level-tab:hover { border-color: var(--accent); }
+  .level-tab:focus-visible, .step-btn:focus-visible, .tool:focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .level-tab .tab-count {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .level-tab[aria-selected="true"] {
+    background: var(--accent);
+    color: var(--on-accent);
+    border-color: var(--accent);
+  }
+  .level-tab[aria-selected="true"] .tab-count { color: var(--on-accent); opacity: 0.85; }
+
+  .seq-bar {
+    order: 2;
+    width: min(100%, 760px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+  }
+  .step-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--text);
+    font: 700 20px/1 var(--font-body);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .step-btn:hover { border-color: var(--accent); }
+  .status {
+    min-height: 1.4em;
+    text-align: center;
+    color: var(--muted);
+    font-size: 15px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .status b { color: var(--text); }
+
+  .board-area {
+    order: 3;
+    flex: 1 1 0;
+    min-height: 0;
+    width: min(100%, 760px);
+    container-type: size;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
   .ng {
-    --cell: min(44px, calc((min(100vw, 760px) - 40px) / (var(--n) + var(--kr) * 0.55)), calc((100vh - 380px) / (var(--n) + var(--kc) * 0.72)));
-    --cell: min(44px, calc((min(100vw, 760px) - 40px) / (var(--n) + var(--kr) * 0.55)), calc((100dvh - 380px) / (var(--n) + var(--kc) * 0.72)));
+    --cell: min(44px, calc(100cqw / (var(--n) + var(--kr) * 0.58)), calc(100cqh / (var(--n) + var(--kc) * 0.72)));
     --clue: clamp(8px, calc(var(--cell) * 0.5), 20px);
     display: grid;
     grid-template-columns: max-content repeat(var(--n), var(--cell));
@@ -45,9 +161,29 @@
     -webkit-tap-highlight-color: transparent;
   }
   .corner { grid-row: 1; grid-column: 1; }
-  .clue { display: flex; font-size: var(--clue); line-height: 1.15; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
-  .clue.col { flex-direction: column; justify-content: flex-end; align-items: center; padding: 2px 0 3px; border-right: 1px solid var(--line); }
-  .clue.row { flex-direction: row; justify-content: flex-end; align-items: center; gap: 0.32em; padding: 0 0.38em 0 0.25em; border-bottom: 1px solid var(--line); }
+  .clue {
+    display: flex;
+    font-size: var(--clue);
+    line-height: 1.15;
+    font-weight: 700;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+  }
+  .clue.col {
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+    padding: 2px 0 3px;
+    border-right: 1px solid var(--line);
+  }
+  .clue.row {
+    flex-direction: row;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 0.32em;
+    padding: 0 0.38em 0 0.25em;
+    border-bottom: 1px solid var(--line);
+  }
   .clue.col.c5, .clue.col.last-c { border-right: 2px solid var(--muted); }
   .clue.col.first-c { border-left: 2px solid var(--muted); }
   .clue.row.r5, .clue.row.last-r { border-bottom: 2px solid var(--muted); }
@@ -57,10 +193,15 @@
   .clue.hl { background: var(--cell-selected); }
   .ng .cell {
     position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    min-height: 0;
     background: var(--panel);
     border: 1px solid var(--line);
     border-radius: 0;
-    box-shadow: none;
+    cursor: pointer;
     transition: background 0.12s;
   }
   .ng .cell.c5, .ng .cell.last-c { border-right: 2px solid var(--muted); }
@@ -70,7 +211,10 @@
   .ng .cell.hl { background: var(--cell-selected); }
   .ng .cell.filled { background: var(--accent); }
   .ng .cell.cross::after {
-    content: "\00d7"; color: var(--muted); font-size: calc(var(--cell) * 0.75); line-height: 1;
+    content: "\00d7";
+    color: var(--muted);
+    font-size: calc(var(--cell) * 0.75);
+    line-height: 1;
     transition: opacity 0.6s;
   }
   .ng .cell.wrong { background: var(--cell-error); }
@@ -78,55 +222,144 @@
   .ng.solved .cell.cross::after { opacity: 0; }
   .ng.solved .cell.filled { transition: background 0.4s; }
 
-  .toolbar .tool { flex: 1 1 96px; max-width: 150px; }
-  .result { width: 100%; text-align: center; font-size: 22px; font-weight: 700; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .controls {
+    order: 4;
+    width: min(100%, 760px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+  .toolbar {
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+  }
+  .tool {
+    min-width: 48px;
+    min-height: 44px;
+    padding: 8px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--text);
+    font: 600 16px/1 var(--font-body);
+    cursor: pointer;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    flex: 1 1 84px;
+    max-width: 150px;
+  }
+  .tool:hover { border-color: var(--accent); }
+  .tool:disabled { opacity: 0.45; cursor: default; }
+  .tool[aria-pressed="true"], .tool.primary {
+    background: var(--accent);
+    color: var(--on-accent);
+    border-color: var(--accent);
+  }
+  .tool.primary:hover { background: var(--accent-hover); }
+
+  .result {
+    order: 5;
+    width: min(100%, 760px);
+    text-align: center;
+    font-size: 18px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 8px 12px;
+    border-radius: 12px;
+    background: var(--panel);
+    border: 1px solid var(--accent);
+  }
   .result[hidden] { display: none; }
-  .result .tool { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
-  /* Wide viewports (iPad landscape & desktop): board on the left, everything else in a column on the right. */
+  .result .tool { flex: none; max-width: none; }
+
+  /* Landscape (iPad landscape & desktop): board fills the left, controls sit in a right column. */
   @media (min-aspect-ratio: 11/10) {
-    body { display: grid; grid-template-columns: minmax(0, 1fr) 340px; grid-auto-rows: min-content; align-content: start; align-items: start; column-gap: 20px; row-gap: 10px; }
-    main { display: contents; }
-    body > *, main > * { grid-column: 2; width: 100%; }
-    .crumbs { width: 100%; }
-    h1 { font-size: 24px; }
-    .ng-wrap { grid-column: 1; grid-row: 1 / span 8; align-self: start; }
-    .ng {
-      --cell: min(44px, calc((100vw - 420px) / (var(--n) + var(--kr) * 0.55)), calc((100vh - 40px) / (var(--n) + var(--kc) * 0.72)));
-      --cell: min(44px, calc((100vw - 420px) / (var(--n) + var(--kr) * 0.55)), calc((100dvh - 40px) / (var(--n) + var(--kc) * 0.72)));
+    body {
+      flex-direction: row;
+      align-items: stretch;
+      justify-content: center;
+      gap: 20px;
+      padding: 16px 20px;
     }
+    .board-area {
+      order: 0;
+      flex: 1 1 0;
+      width: auto;
+      height: 100%;
+      min-width: 0;
+      min-height: 0;
+    }
+    .panel {
+      order: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 12px;
+      width: 320px;
+      flex: none;
+      overflow-y: auto;
+    }
+    .panel > * { order: 0; width: 100%; max-width: none; }
+    .top-row { flex-direction: column; align-items: flex-start; gap: 8px; }
+    .level-tab { flex-direction: column; gap: 2px; padding: 8px 6px; }
+    .result { flex-direction: column; }
+    .result .tool { width: 100%; }
+  }
+
+  @media (max-width: 480px) {
+    body { padding: 8px 10px; gap: 6px; }
+    h1 { font-size: 22px; }
+    .level-tab { min-height: 40px; font-size: 14px; flex-direction: column; gap: 2px; padding: 6px 4px; }
+    .tool { min-height: 40px; font-size: 14px; padding: 6px 10px; }
   }
 </style>
 </head>
 <body>
-<nav class="crumbs">
-  <a class="back-link" href="../index.html">← Logic puzzles</a>
-  <a class="home-link" href="../../../index.html">All games</a>
-</nav>
-<h1>Nonograms</h1>
-<main>
-  <details class="chooser" id="chooser" open>
-    <summary id="chooser-summary">Choose a puzzle</summary>
-    <div id="picker"></div>
-  </details>
-  <div class="status" id="status" aria-live="polite"></div>
-  <div class="ng-wrap"><div class="ng" id="board" role="grid" aria-label="Nonogram board"></div></div>
-  <div class="toolbar" role="group" aria-label="Tools">
-    <button type="button" class="tool" id="tool-fill" aria-pressed="true">&#9632; Fill</button>
-    <button type="button" class="tool" id="tool-cross" aria-pressed="false">&#10005; Mark X</button>
+<div class="panel">
+  <div class="top-row">
+    <a class="back-link" href="../../index.html">← All games</a>
+    <h1>Nonograms</h1>
   </div>
-  <div class="toolbar">
-    <button type="button" class="tool" id="undo">Undo</button>
-    <button type="button" class="tool" id="restart">Restart</button>
-    <button type="button" class="tool" id="check">Check</button>
-    <button type="button" class="tool" id="hint">Hint</button>
+  <div class="level-tabs" role="tablist" aria-label="Difficulty">
+    <button type="button" class="level-tab" role="tab" data-level="easy" aria-selected="true">Easy <span class="tab-count" id="count-easy">0/17</span></button>
+    <button type="button" class="level-tab" role="tab" data-level="medium" aria-selected="false">Medium <span class="tab-count" id="count-medium">0/17</span></button>
+    <button type="button" class="level-tab" role="tab" data-level="hard" aria-selected="false">Hard <span class="tab-count" id="count-hard">0/26</span></button>
+  </div>
+  <div class="seq-bar">
+    <button type="button" class="step-btn" id="prev-puzzle" aria-label="Previous puzzle">‹</button>
+    <div class="status" id="status" aria-live="polite"></div>
+    <button type="button" class="step-btn" id="next-puzzle" aria-label="Next puzzle">›</button>
+  </div>
+  <div class="controls">
+    <div class="toolbar" role="group" aria-label="Tools">
+      <button type="button" class="tool" id="tool-fill" aria-pressed="true">&#9632; Fill</button>
+      <button type="button" class="tool" id="tool-cross" aria-pressed="false">&#10005; Mark X</button>
+    </div>
+    <div class="toolbar">
+      <button type="button" class="tool" id="undo">Undo</button>
+      <button type="button" class="tool" id="restart">Restart</button>
+      <button type="button" class="tool" id="check">Check</button>
+      <button type="button" class="tool" id="hint">Hint</button>
+    </div>
   </div>
   <div class="result" id="result" hidden>
     <div id="result-text"></div>
-    <button type="button" class="tool" id="next">Next puzzle</button>
+    <button type="button" class="tool primary" id="next">Next puzzle →</button>
   </div>
-</main>
-<script src="../kit.js"></script>
-<script src="../picker.js"></script>
+</div>
+<div class="board-area">
+  <div class="ng" id="board" role="grid" aria-label="Nonogram board"></div>
+</div>
+<script src="../logic/kit.js"></script>
 <script src="puzzles.js"></script>
 <script src="logic.js"></script>
 <script>
@@ -165,30 +398,32 @@
   const progress = kit.createProgress('nonograms');
   const history = kit.createHistory();
 
-  const counts = { easy: 0, medium: 0, hard: 0 };
-  Puzzles.forEach((p) => { counts[p.level]++; });
+  const LEVELS = ['easy', 'medium', 'hard'];
+  const LEVEL_LABEL = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
   const byId = {};
-  Puzzles.forEach((p) => { byId[p.id] = p; });
-  const order = Puzzles.map((p) => p.id);
+  const levelTotals = { easy: 0, medium: 0, hard: 0 };
+  Puzzles.forEach((p) => { byId[p.id] = p; levelTotals[p.level]++; });
 
-  function renderPicker(current) {
-    const opts = {
-      counts,
-      isSolved: progress.isSolved,
-      current,
-      sublabel: (id) => { const p = byId[id]; return p ? p.rows.length + '×' + p.rows[0].length : ''; },
-      onPick: (id) => { $('chooser').open = false; load(id); },
-    };
-    if (window.LogicPicker) { window.LogicPicker.render($('picker'), opts); return; }
-    const box = $('picker');
-    box.replaceChildren();
-    Puzzles.forEach((p, i) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'puzzle-btn' + (progress.isSolved(p.id) ? ' solved' : '');
-      b.textContent = (i + 1) + (progress.isSolved(p.id) ? ' ✓' : '');
-      b.addEventListener('click', () => opts.onPick(p.id));
-      box.append(b);
+  const levelTabs = Array.from(document.querySelectorAll('.level-tab[data-level]'));
+
+  function loadLevelLast() {
+    const saved = progress.loadSave('level-last');
+    return saved && typeof saved === 'object' ? saved : {};
+  }
+  function saveLevelLast(level, id) {
+    const map = loadLevelLast();
+    map[level] = id;
+    progress.save('level-last', map);
+  }
+
+  function renderTabs(activeLevel) {
+    LEVELS.forEach((lvl) => {
+      const prog = Logic.levelProgress(Puzzles, lvl, progress.isSolved);
+      const countEl = $('count-' + lvl);
+      if (countEl) countEl.textContent = prog.solved + '/' + prog.total;
+    });
+    levelTabs.forEach((tab) => {
+      tab.setAttribute('aria-selected', String(tab.dataset.level === activeLevel));
     });
   }
 
@@ -305,10 +540,13 @@
     if (!solved && !drag) showStatus();
   }
   function showStatus(dragCount) {
-    const level = puzzle.level[0].toUpperCase() + puzzle.level.slice(1);
+    const level = LEVEL_LABEL[puzzle.level];
+    const num = puzzle.id.split('-')[1];
+    const total = levelTotals[puzzle.level];
+    const checkMark = progress.isSolved(puzzle.id) ? ' ✓' : '';
     status.innerHTML = '';
     const b = document.createElement('b');
-    b.textContent = level + ' ' + puzzle.id.split('-')[1] + ' (' + state.w + '×' + state.h + ')';
+    b.textContent = level + ' ' + num + '/' + total + ' (' + state.w + '×' + state.h + ')' + checkMark;
     const tail = dragCount > 1 ? ' · ' + dragCount + ' squares' : ' · ' + kit.formatTime(elapsed);
     status.append(b, tail);
   }
@@ -329,15 +567,22 @@
     }
     history.clear();
     progress.setLastPlayed(id);
+    saveLevelLast(puzzle.level, id);
     hover = null;
     $('result').hidden = true;
     buildBoard();
     paint();
-    renderPicker(id);
+    renderTabs(puzzle.level);
     lastTick = Date.now();
     showStatus();
-    $('chooser-summary').textContent = 'Choose a puzzle';
     if (Logic.isSolved(state)) finish(false);
+  }
+
+  function selectLevel(level) {
+    persist();
+    const map = loadLevelLast();
+    const id = Logic.pickLevelPuzzle(Puzzles, level, progress.isSolved, map[level]);
+    if (id) load(id);
   }
 
   function finish(record) {
@@ -349,8 +594,18 @@
       progress.markSolved(puzzle.id);
       progress.clearSave(puzzle.id);
     }
-    renderPicker(puzzle.id);
-    $('result-text').textContent = 'Solved! It’s a ' + puzzle.name;
+    renderTabs(puzzle.level);
+    const prog = Logic.levelProgress(Puzzles, puzzle.level, progress.isSolved);
+    const nextLevel = puzzle.level === 'easy' ? 'medium' : puzzle.level === 'medium' ? 'hard' : null;
+    if (prog.allSolved && nextLevel) {
+      $('result-text').textContent = 'Solved! It’s a ' + puzzle.name + ' · All ' + LEVEL_LABEL[puzzle.level] + ' done!';
+      $('next').textContent = 'Try ' + LEVEL_LABEL[nextLevel] + ' →';
+      $('next').dataset.nextLevel = nextLevel;
+    } else {
+      $('result-text').textContent = 'Solved! It’s a ' + puzzle.name;
+      $('next').textContent = 'Next puzzle →';
+      delete $('next').dataset.nextLevel;
+    }
     status.textContent = 'Time ' + kit.formatTime(elapsed);
     $('result').hidden = false;
     setTimeout(paint, 700);
@@ -419,6 +674,23 @@
   window.addEventListener('pointercancel', (e) => endDrag(e, true));
   board.addEventListener('pointerleave', (e) => { if (!drag && e.pointerType === 'mouse') setHover(null); });
 
+  levelTabs.forEach((tab) => {
+    tab.addEventListener('click', () => {
+      if (tab.dataset.level !== puzzle.level) selectLevel(tab.dataset.level);
+    });
+  });
+
+  $('prev-puzzle').addEventListener('click', () => {
+    persist();
+    const id = Logic.stepInSequence(Puzzles, puzzle.id, -1);
+    if (id) load(id);
+  });
+  $('next-puzzle').addEventListener('click', () => {
+    persist();
+    const id = Logic.stepInSequence(Puzzles, puzzle.id, 1);
+    if (id) load(id);
+  });
+
   function setTool(t) {
     tool = t;
     $('tool-fill').setAttribute('aria-pressed', String(t === 'fill'));
@@ -469,20 +741,18 @@
     if (Logic.isSolved(state)) finish(true);
   });
   $('next').addEventListener('click', () => {
-    let next = null;
-    if (kit.nextUnsolved) next = kit.nextUnsolved(counts, progress.isSolved, puzzle.level);
-    if (!next || next === puzzle.id) {
-      const i = order.indexOf(puzzle.id);
-      next = order[(i + 1) % order.length];
-    }
-    load(next);
+    const nextLevel = $('next').dataset.nextLevel;
+    if (nextLevel) { selectLevel(nextLevel); return; }
+    const nextId = Logic.nextInSequence(Puzzles, puzzle.id, progress.isSolved);
+    if (nextId) load(nextId);
   });
 
   window.addEventListener('pagehide', persist);
   timer = setInterval(tick, 1000);
   const last = progress.lastPlayed();
-  $('chooser').open = !last;
-  load(byId[last] ? last : 'easy-1');
+  const initialLevel = byId[last] ? byId[last].level : 'easy';
+  const startId = Logic.pickLevelPuzzle(Puzzles, initialLevel, progress.isSolved, last);
+  load(startId || 'easy-1');
 })();
 </script>
 </body>

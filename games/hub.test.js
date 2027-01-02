@@ -24,6 +24,7 @@ const CATALOG = [
   { id: 'elf-bowling-2', name: 'Elf Bowling 2', href: 'games/elf-bowling-2/index.html', category: 'arcade', bestKey: 'dcunited-games.elf-bowling-2.best', bestStyle: 'best' },
   { id: 'chickens-vs-pigs', name: 'Chickens vs Pigs', href: 'games/chickens-vs-pigs/index.html', category: 'board', bestKey: 'dcunited-games.chickens-vs-pigs.wins', bestStyle: 'wins' },
   { id: 'wars-of-the-roses', name: 'Wars of the Roses', href: 'games/wars-of-the-roses/index.html', category: 'board', bestKey: 'dcunited-games.wars-of-the-roses.crowns', bestStyle: 'crowns' },
+  { id: 'nonograms', name: 'Nonograms', href: 'games/nonograms/index.html', category: 'puzzles', bestKey: 'dcunited-games.logic.nonograms.solved', bestStyle: 'solved' },
   { id: 'logic', name: 'Logic puzzles', href: 'games/logic/index.html', category: 'puzzles', isLogicHub: true, bestStyle: 'solved' },
 ];
 
@@ -39,11 +40,13 @@ test('readNumber returns positive numbers and defaults to 0 on invalid or failin
   assert.equal(Hub.readNumber(throwingStorage(), 'ok'), 0);
 });
 
-test('readLogicSolvedTotal sums solved counts across all logic puzzles', () => {
+test('readLogicSolvedTotal sums solved counts across logic hub puzzles (excluding top-level nonograms)', () => {
+  assert.equal(Hub.LOGIC_PUZZLES.includes('nonograms'), false);
   const s = memoryStorage({
     'dcunited-games.logic.star-battle.solved': '3',
     'dcunited-games.logic.killer-sudoku.solved': '5',
-    'dcunited-games.logic.nonograms.solved': 'bad',
+    'dcunited-games.logic.nonograms.solved': '9',
+    'dcunited-games.logic.binairo.solved': 'bad',
     'dcunited-games.logic.hashi.solved': '2',
   });
   assert.equal(Hub.readLogicSolvedTotal(s), 10);
@@ -115,10 +118,10 @@ test('buildHubSummary aggregates real scores, recent sessions, and Jump back in 
 
   // Empty storage: no jump-back-in items, clean summary
   const empty = Hub.buildHubSummary(CATALOG, memoryStorage(), now);
-  assert.equal(empty.totalGames, 6);
+  assert.equal(empty.totalGames, 7);
   assert.equal(empty.bestsSaved, 0);
-  assert.equal(empty.summaryText, '6 games');
-  assert.equal(empty.mobileSummaryText, '6 games');
+  assert.equal(empty.summaryText, '7 games');
+  assert.equal(empty.mobileSummaryText, '7 games');
   assert.deepEqual(empty.jumpBackIn, []);
 
   // Single best saved: singular grammar
@@ -126,7 +129,7 @@ test('buildHubSummary aggregates real scores, recent sessions, and Jump back in 
     'dcunited-games.snake.best': '50',
   }), now);
   assert.equal(one.bestsSaved, 1);
-  assert.equal(one.summaryText, '6 games · 1 best saved');
+  assert.equal(one.summaryText, '7 games · 1 best saved');
   assert.equal(one.mobileSummaryText, '1 best');
   assert.equal(one.jumpBackIn.length, 1);
   assert.equal(one.jumpBackIn[0].id, 'snake');
@@ -137,7 +140,8 @@ test('buildHubSummary aggregates real scores, recent sessions, and Jump back in 
     'dcunited-games.elf-bowling.best': '218',
     'dcunited-games.chickens-vs-pigs.wins': '8',
     'dcunited-games.logic.star-battle.solved': '4',
-    'dcunited-games.logic.nonograms.solved': '5',
+    'dcunited-games.logic.hashi.solved': '5',
+    'dcunited-games.logic.nonograms.solved': '6',
     [Hub.RECENT_KEY]: JSON.stringify({
       'elf-bowling': now - day,
       snake: now - 15 * min,
@@ -146,25 +150,28 @@ test('buildHubSummary aggregates real scores, recent sessions, and Jump back in 
     }),
   });
   const summary = Hub.buildHubSummary(CATALOG, s, now);
-  assert.equal(summary.bestsSaved, 4);
-  assert.equal(summary.summaryText, '6 games · 4 bests saved');
-  assert.equal(summary.mobileSummaryText, '4 bests');
+  assert.equal(summary.bestsSaved, 5);
+  assert.equal(summary.summaryText, '7 games · 5 bests saved');
+  assert.equal(summary.mobileSummaryText, '5 bests');
   assert.deepEqual(summary.jumpBackIn.map((g) => g.id), ['snake', 'elf-bowling', 'logic']);
   assert.equal(summary.jumpBackIn[0].bestLabel, 'Best: 1,420');
   assert.equal(summary.jumpBackIn[0].relativeTime, '15m ago');
   assert.equal(summary.jumpBackIn[0].playedLabel, 'Played 15m ago');
   assert.equal(summary.jumpBackIn[2].best, 9);
   assert.equal(summary.jumpBackIn[2].bestLabel, '9 solved');
+  const nono = summary.games.find((g) => g.id === 'nonograms');
+  assert.equal(nono.best, 6);
+  assert.equal(nono.bestLabel, '6 solved');
 });
 
 test('filterGames filters by category and formats count label', () => {
   const all = Hub.filterGames(CATALOG, 'all');
-  assert.equal(all.items.length, 6);
-  assert.equal(all.countLabel, 'Showing 6 games');
+  assert.equal(all.items.length, 7);
+  assert.equal(all.countLabel, 'Showing 7 games');
 
   const puzzles = Hub.filterGames(CATALOG, 'puzzles');
-  assert.equal(puzzles.items.length, 1);
-  assert.equal(puzzles.countLabel, 'Showing 1 game');
+  assert.equal(puzzles.items.length, 2);
+  assert.equal(puzzles.countLabel, 'Showing 2 games');
 
   const board = Hub.filterGames(CATALOG, 'board');
   assert.equal(board.items.length, 2);
