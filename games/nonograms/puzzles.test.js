@@ -5,11 +5,11 @@ const S = require('./solver.js');
 
 const byLevel = (level) => PUZZLES.filter((p) => p.level === level);
 
-test('there are 60 puzzles split 17 / 17 / 26', () => {
-  assert.equal(PUZZLES.length, 60);
+test('there are 160 puzzles split 17 / 17 / 126', () => {
+  assert.equal(PUZZLES.length, 160);
   assert.equal(byLevel('easy').length, 17);
   assert.equal(byLevel('medium').length, 17);
-  assert.equal(byLevel('hard').length, 26);
+  assert.equal(byLevel('hard').length, 126);
 });
 
 test('sizes match the level, including 25x25 and 30x30 hard levels', () => {
@@ -21,8 +21,8 @@ test('sizes match the level, including 25x25 and 30x30 hard levels', () => {
   }
   const hardSizes = byLevel('hard').map((p) => p.rows.length);
   assert.equal(hardSizes.filter((n) => n === 15).length, 16);
-  assert.equal(hardSizes.filter((n) => n === 25).length, 5);
-  assert.equal(hardSizes.filter((n) => n === 30).length, 5);
+  assert.equal(hardSizes.filter((n) => n === 25).length, 55);
+  assert.equal(hardSizes.filter((n) => n === 30).length, 55);
 });
 
 test('ids are <level>-<n> in order and names are unique', () => {

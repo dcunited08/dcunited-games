@@ -98,16 +98,16 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 10px;
+    gap: 6px;
   }
   .step-btn {
-    width: 38px;
-    height: 38px;
+    width: 34px;
+    height: 34px;
     border-radius: 10px;
     border: 1px solid var(--line);
     background: var(--panel);
     color: var(--text);
-    font: 700 20px/1 var(--font-body);
+    font: 700 18px/1 var(--font-body);
     cursor: pointer;
     display: inline-flex;
     align-items: center;
@@ -119,12 +119,14 @@
   }
   .step-btn:hover { border-color: var(--accent); }
   .status {
+    flex: 1 1 auto;
+    min-width: 0;
     min-height: 1.4em;
     text-align: center;
     color: var(--muted);
-    font-size: 15px;
+    font-size: 14px;
+    line-height: 1.25;
     font-variant-numeric: tabular-nums;
-    white-space: nowrap;
   }
   .status b { color: var(--text); }
 
@@ -332,7 +334,7 @@
   <div class="level-tabs" role="tablist" aria-label="Difficulty">
     <button type="button" class="level-tab" role="tab" data-level="easy" aria-selected="true">Easy <span class="tab-count" id="count-easy">0/17</span></button>
     <button type="button" class="level-tab" role="tab" data-level="medium" aria-selected="false">Medium <span class="tab-count" id="count-medium">0/17</span></button>
-    <button type="button" class="level-tab" role="tab" data-level="hard" aria-selected="false">Hard <span class="tab-count" id="count-hard">0/26</span></button>
+    <button type="button" class="level-tab" role="tab" data-level="hard" aria-selected="false">Hard <span class="tab-count" id="count-hard">0/126</span></button>
   </div>
   <div class="seq-bar">
     <button type="button" class="step-btn" id="prev-puzzle" aria-label="Previous puzzle">‹</button>
